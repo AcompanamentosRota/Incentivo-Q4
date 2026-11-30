@@ -22,8 +22,10 @@ Confrontos, a legenda dos cartões fica no lugar do texto da esquerda.
   Cada SV aparece em um canal só; a etiqueta "2 canais" marca a mesa com rotas Mista e Segmentada.
 - **Estratégicos:** uma linha por gerência com as mesmas colunas das abas Rota e Supervisão (Meta, M. dia, Real, Hoje,
   Diferença e %) para os itens dos dois canais juntos, mais o % da categoria Refrigerantes. **Refri Single fica de
-  fora**, por já estar dentro da coluna % Refri. A linha **TOTAL** da empresa vem logo depois da última gerência e
-  continua visível quando as gerências precisam rolar. É a tabela mais larga do painel (26 colunas).
+  fora**, por já estar dentro da coluna % Refri. Desde 30/11/2026 (etapa 31) a aba traz também o pilar
+  **Missões Guiadas**, por gerência e no Total Band, em cinco colunas (Meta, Real, Hoje, Dif e %): ele **não tem
+  M. dia**, como nas abas Rota e Supervisão. A linha **TOTAL** da empresa vem logo depois da última gerência e
+  continua visível quando as gerências precisam rolar. É a tabela mais larga do painel (31 colunas).
   Ao contrário das abas Rota e Supervisão, que são do incentivo, esta mostra a **gerência inteira**: os números são os
   totais que a própria API já traz (`gerencias/{GC}.json` → `produtos` e `resumo.json` → `empresa.produtos`), com
   **todas as rotas que têm Real** — também as de fora do incentivo (sem canal, Neutraliza, virtuais e eventuais) e os
@@ -34,6 +36,13 @@ Confrontos, a legenda dos cartões fica no lugar do texto da esquerda.
   inclusive o **quadradinho (`.pchip`) atrás do %**, cuja faixa sai de `motor.faixaPontos` — em Estratégicos
   ele diz em que faixa o % da **gerência** caiu, e é leitura de volume, não pontuação de pessoa.
   Acima da tabela fica o **quadro de pontuação da Band** (ver abaixo).
+  **Missões Guiadas é a exceção ao parágrafo acima:** a API não publica o pilar nos totais por gerência, então ele é
+  o único item **somado das rotas** — a mesma fonte das abas Rota e Supervisão, agregada por supervisão e por
+  gerência em `missoesEstrat()`. Por ser **contagem de cliente × produto**, aparece como **número inteiro**, e fica
+  **fora** da soma de volume, do **% Refri** e da conciliação da nota. O estado do pilar no mês aparece sempre por
+  extenso no cabeçalho da aba — "validada 100,0% (sem meta)" em outubro, "sem dados" num mês sem meta configurada e
+  "indisponível" quando o `missoes.json` é de outro mês —, e o detalhe (conferência das somas rota × supervisão ×
+  gerência e os avisos) fica em **Regras > Dados e alertas**.
   da tabela concilia os dois recortes: quanto do Refrigerantes da empresa está nas rotas do incentivo (em 28/10/2026,
   2.723.545,6 de 4.698.930,3 cx, 57,9%). Sem a API, a aba volta a somar só as rotas do incentivo e avisa na nota;
   as duas origens nunca se misturam na mesma tabela.
@@ -178,9 +187,11 @@ fechado** de cada mês, além da **consulta do fechamento do mês**, que é só 
   estado (**Prévia**, com o aviso de que os números mudam até o fechamento do flash, ou **Oficial**, com a data do
   selo), o `gerado_em` e o `atualizado_em` do arquivo e a origem (`api/v1/fechado/AAAAMM.json`). São três visões, por
   botão: **Consultor** (uma linha por rota), **Supervisão** (uma por SV, com o acumulado do trimestre até aquele mês)
-  e **Estratégicos** (uma por gerência, só volume, dos totais guardados no snapshot — sem pontos, sem gatilhos e sem
-  premiação; se o arquivo do mês não tiver esses totais, a visão diz "Estratégicos indisponível" e **não** soma rotas
-  por conta própria). Filtros de canal e busca por código valem **só na tela**: o botão **Exportar .xlsx** baixa
+  e **Estratégicos** (uma por gerência, com o volume dos totais guardados no snapshot mais o pilar
+  **Missões Guiadas** — sem pontos, sem gatilhos e sem premiação; se o arquivo do mês não tiver esses totais, a visão
+  diz "Estratégicos indisponível" e **não** soma rotas por conta própria). Missões Guiadas segue aqui as mesmas
+  regras da aba: só vale com o `missoes.json` do **próprio mês** (em outubro ela é **validada em 100%**, e por isso
+  meta e real ficam vazios) e vai para a planilha como **inteiro**, não como volume. Filtros de canal e busca por código valem **só na tela**: o botão **Exportar .xlsx** baixa
   `fechamento-<anomes>-<previa|oficial>.xlsx` com quatro abas — Contexto, Consultores, Supervisões e Estratégicos —
   sempre com **todas** as linhas. A aba Contexto registra mês, estado, data do selo, `gerado_em`, `atualizado_em`, a
   origem dos dados, as regras em uso e, na prévia, a advertência de que os números ainda mudam, para a planilha nunca
@@ -352,11 +363,23 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
   inteira, com todas as rotas que tiveram Real. É **leitura de volume, não pontuação de pessoa**: os Estratégicos não
   têm pontos, gatilho nem premiação no regulamento (documento de regras, seção 1), e o quadro diz isso em texto, na
   tela. O cálculo é de `pontosBand()` no adaptador, que só chama `motor.calcPilar` e lê `motor.REGRAS.faixas`:
-  **nenhuma faixa nova e nenhuma conta na tela**. O máximo do mês é nº de pilares × a maior faixa (hoje 4 × 5 = 20).
+  **nenhuma faixa nova e nenhuma conta na tela**. O máximo do mês é nº de pilares × a maior faixa (hoje 5 × 5 = 25,
+  desde que **Missões Guiadas** entrou na aba em 30/11/2026). Com 5 pilares a lista por pilar fica em **duas
+  colunas** (`.etppl`), para a aba continuar sem rolagem em 1920×1080, 1920×940 e 1366×768.
   Pilar **sem meta** no mês não pontua, aparece como "–" e deixa o mês **incompleto** (nunca somado como zero); mês
   fechado que falte, não carregue ou não traga `totais` no snapshot fica **indisponível** (nunca se soma rota por
   rota) e o acumulado sai incompleto. O selo de cada mês fechado é o mesmo da tela (prévia × oficial,
   `estadoFechado`); o mês vigente é **parcial** e muda até o fechamento.
+- **Missões Guiadas nos Estratégicos (30/11/2026, etapa 31):** `missoesEstrat(dados, cfg, mes)` é a função pura que
+  soma o pilar por gerência e para o Total Band, a partir de `fonteDasMissoes` + `linhaDasMissoes` — a **mesma** fonte
+  das rotas, sem nenhuma segunda leitura do `missoes.json`. A meta é `metaPorRota` × as rotas que **têm** missão
+  (rota da API fora do arquivo não soma); rota do arquivo que a aba não soma (sem gerência no cadastro, ou sem canal)
+  vira **alerta com o código**. O bloco entra em `montarEstrat()` pela chave `CHAVE_MISSOES` — nunca dos totais da
+  API — e em `pontosBand()` como mais um pilar, com **outubro validado em 100%** pelo próprio `motor.calcPilar`
+  (`missaoValidada`), nunca por um número escrito. Estados: `validada`, `ok`, `sem dados` (mês sem meta em
+  `missoesConfig`) e `indisponivel` (o `missoes.json` **não é do mês pedido**: o arquivo é de um mês só e não congela
+  com o fechamento). A conferência compara a soma das gerências, a das supervisões e a das rotas: diferença é **faixa
+  amarela** e aviso em Dados e alertas, e **nada é ajustado**.
 
 ## Comandos
 ```

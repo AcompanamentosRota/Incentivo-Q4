@@ -221,6 +221,9 @@ const Motor = () => (typeof MotorQ4 !== 'undefined' ? MotorQ4 : require('./motor
 const MotorRegras = () => Motor().REGRAS;
 const VAZIO = [null, null, null, null, null]; // agrupador sem dado (ex.: extra que a API ainda não traz)
 const CHAVE_REFRI = '__refri__'; // coluna % Refri do Estratégicos (a categoria, ou a soma provisória)
+const CHAVE_MISSOES = '__missoes__'; // bloco Missões Guiadas do Estratégicos (não é agrupador da API: vem de missoesEstrat)
+/** Ordem das colunas do Estratégicos: Missões Guiadas por último, como nas abas Rota e Supervisão (`ordemTela`). */
+const ordemEstrat = (l) => (l || []).filter((p) => p.tipo !== 'missao').concat((l || []).filter((p) => p.tipo === 'missao'));
 
 /** Bloco de produto da API -> linha [meta, real, online, hoje, meta dia] (cfg.idx). */
 function linhaDaApi(bloco, I) {
@@ -1505,8 +1508,104 @@ const lugarEtiquetas = (etiquetas) => {
 const componentesRefri = (dados, cfg) => (dados.meta.refriCategoria ? [cfg.refri] : cfg.refriProvisorio);
 
 /*
+ * ─────────── Missões Guiadas na aba Estratégicos (decisão informada pela IM em 30/11/2026) ───────────
+ * Os Estratégicos são medidos nos pilares da SV Mista (regras, seção 1), e Missões Guiadas é um deles: aqui ele
+ * entra por gerência e no Total Band. A fonte é a MESMA das rotas — `fonteDasMissoes` + `linhaDasMissoes` —, sem
+ * nenhuma segunda leitura do missoes.json e sem nenhum cruzamento novo: a hierarquia é rota → supervisão →
+ * gerência → Band, somando as rotas de `dados.rotas` por `r.sv` e `r.gc`.
+ * Nada aqui pontua nem calcula %: quem aplica as faixas é o motor, como em qualquer pilar.
+ *
+ * Estados (sempre por extenso na tela, nunca só cor):
+ *   'validada'     outubro, que entra em 100% pelo motor (`REGRAS.missaoValidadaMeses`) e não depende do arquivo;
+ *   'ok'           o mês tem meta configurada e o missoes.json do próprio mês;
+ *   'sem dados'    o mês ainda não tem meta em `missoesConfig` (dezembro): não pontua, nunca 100% nem zero;
+ *   'indisponivel' o missoes.json não é do mês pedido (ou não foi lido): nunca se usa dado de outro mês.
+ *
+ * Meta: só as rotas que TÊM Missões no arquivo entram (metaPorRota por rota); rota da API fora do arquivo não soma.
+ * Rota do arquivo que não está na tabela (sem gerência no cadastro, ou sem canal) vira alerta com o código —
+ * nunca descarte em silêncio.
+ * `conferencia` mede, sem ajustar nada, se a soma das gerências, a das supervisões e a das rotas coincidem.
+ */
+const misEstVazio = () => ({ meta: null, real: null, online: null, rotas: 0 });
+
+function missoesEstrat(dados, cfg, mes) {
+  cfg = cfg || CONFIG;
+  const base = { mes, estado: null, motivo: null, metaPorRota: null, rotas: 0,
+                 linhas: {}, total: misEstVazio(), conferencia: null, alertas: [], foraDaTabela: [], semCanal: [] };
+  if (MotorRegras().missaoValidadaMeses.includes(mes)) {
+    return Object.assign(base, { estado: 'validada',
+      motivo: `em ${NOMES_MES[mes]} o pilar entra validado em 100%: não tem meta nem realizado` });
+  }
+  const c = missoesDoMes(cfg, mes);
+  if (!c) return Object.assign(base, { estado: 'sem dados', motivo: `${NOMES_MES[mes]} ainda não tem meta configurada no pilar` });
+  base.metaPorRota = c.metaPorRota;
+  // P5: o pilar só usa o missoes.json do PRÓPRIO mês (o arquivo é de um mês só e não congela com o fechamento)
+  const m = dados.missoes || missoesVazias(null);
+  const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
+  const anomes = anomesDe(dados.meta.ano, mes);
+  const fonte = arq && arq.anomes === anomes ? fonteDasMissoes(cfg, mes, m) : null;
+  if (!fonte) {
+    return Object.assign(base, { estado: 'indisponivel', motivo:
+      !arq ? `o arquivo das missões não foi lido${m.erro ? ' (' + m.erro + ')' : ''}`
+      : typeof arq.anomes !== 'string' ? 'o arquivo das missões não diz de que mês é'
+      : arq.anomes !== anomes ? `o arquivo das missões é de ${arq.anomes}, não de ${anomes}`
+      : 'as missões do mês não estão no arquivo' });
+  }
+  const I = cfg.idx;
+  const novo = () => ({ meta: 0, real: 0, online: 0, rotas: 0 });
+  const somar = (a, l) => {
+    a.meta += l[I.meta]; a.real += l[I.real]; a.online += l[I.online] || 0; a.rotas++;
+  };
+  const porGc = {}, porSv = {}, total = novo();
+  const usadas = [];
+  for (const r of dados.rotas || []) {
+    const l = linhaDasMissoes(fonte, r.rota, I);
+    if (l[I.real] === null) continue; // rota fora do arquivo: não soma meta nem realizado (nunca 10 sem missão)
+    usadas.push(r);
+    somar((porGc[r.gc] = porGc[r.gc] || novo()), l);
+    if (r.sv) somar((porSv[r.sv] = porSv[r.sv] || novo()), l);
+    somar(total, l);
+  }
+  // rotas que o arquivo traz e a tabela não soma: sem gerência no cadastro, ou sem canal (fora de `dados.rotas`)
+  const naTabela = new Set((dados.rotas || []).map((r) => r.rota));
+  const comGc = new Set((dados.semCanal || []).map((r) => r.rota));
+  const sobrando = Object.keys(fonte.porRota).filter((r) => !naTabela.has(r)).sort();
+  const semCanal = sobrando.filter((r) => comGc.has(r));
+  const foraDaTabela = sobrando.filter((r) => !comGc.has(r));
+  const alertas = [];
+  if (foraDaTabela.length) {
+    alertas.push(`${foraDaTabela.length} ${foraDaTabela.length === 1 ? 'rota' : 'rotas'} do arquivo das missões sem `
+      + `gerência no cadastro da API, fora da soma dos Estratégicos: ${foraDaTabela.join(', ')}`);
+  }
+  if (semCanal.length) {
+    alertas.push(`${semCanal.length} ${semCanal.length === 1 ? 'rota' : 'rotas'} do arquivo das missões sem canal, `
+      + `fora da soma dos Estratégicos: ${semCanal.join(', ')}`);
+  }
+  // P3: a soma das gerências, a das supervisões e a das rotas têm de coincidir. Diferença é aviso: nada é ajustado.
+  const somar3 = (lista) => lista.reduce((a, x) => ({ meta: a.meta + x.meta, real: a.real + x.real,
+    online: a.online + x.online, rotas: a.rotas + x.rotas }), novo());
+  const gerencias = somar3(Object.values(porGc));
+  const supervisoes = somar3(Object.values(porSv));
+  const rotas = { meta: usadas.length * c.metaPorRota, rotas: usadas.length,
+                  real: usadas.reduce((s, r) => s + linhaDasMissoes(fonte, r.rota, I)[I.real], 0),
+                  online: usadas.reduce((s, r) => s + (linhaDasMissoes(fonte, r.rota, I)[I.online] || 0), 0) };
+  const igual = (a, b) => ['meta', 'real', 'online', 'rotas'].every((k) => Math.abs(a[k] - b[k]) < 1e-9);
+  const ok = igual(gerencias, supervisoes) && igual(gerencias, rotas) && igual(gerencias, total);
+  if (!ok) {
+    alertas.push('Missões Guiadas nos Estratégicos: a soma das gerências, a das supervisões e a das rotas não '
+      + `coincidem (gerências ${gerencias.real} de ${gerencias.meta}; supervisões ${supervisoes.real} de `
+      + `${supervisoes.meta}; rotas ${rotas.real} de ${rotas.meta}). Nada foi ajustado.`);
+  }
+  return Object.assign(base, { estado: 'ok', rotas: usadas.length, linhas: porGc, total,
+    conferencia: { gerencias, supervisoes, rotas, total, esperado: rotas.meta, ok },
+    alertas, foraDaTabela, semCanal });
+}
+
+/*
  * Linhas da aba Estratégicos: uma por gerência e o TOTAL da empresa, só volume (não há pontos nem gatilho aqui —
  * quem pontua continua sendo o motor). `itens` são os agrupadores das colunas, na ordem da tela.
+ * `CHAVE_MISSOES` em `itens` acrescenta o bloco Missões Guiadas, que NÃO vem dos totais da API (ela não os tem):
+ * vem de `missoesEstrat`, somando as rotas por gerência (decisão informada pela IM em 30/11/2026).
  * Com a API, os números são os totais que ela já traz: a gerência inteira, com TODAS as rotas que têm Real
  * (sem canal, Neutraliza, virtuais, eventuais e item sem meta), igual ao Desempenho de Rotas.
  * Sem a API (base embutida), continua a soma das rotas do incentivo, como antes — as duas origens nunca se misturam.
@@ -1516,8 +1615,17 @@ function montarEstrat(dados, itens, cfg) {
   cfg = cfg || CONFIG;
   const I = cfg.idx;
   const compRefri = componentesRefri(dados, cfg);
-  const chaves = itens.concat([CHAVE_REFRI]);
+  // Missões Guiadas não é agrupador da API: sai de `itens` para o bloco próprio, somado por `missoesEstrat`
+  const volume = itens.filter((k) => k !== CHAVE_MISSOES);
+  const mis = volume.length === itens.length ? null : missoesEstrat(dados, cfg, dados.meta.mes);
+  const chaves = volume.concat([CHAVE_REFRI]);
   const novo = () => { const o = {}; chaves.forEach((k) => { o[k] = { meta: 0, real: 0, online: 0, mdia: 0, temMdia: false }; }); return o; };
+  /** Acrescenta o bloco Missões a uma linha: nunca somado dos totais da API, nunca recalculado aqui. */
+  const comMis = (v, x) => (!mis ? v : Object.assign(v, { [CHAVE_MISSOES]: {
+    meta: x.meta, real: x.real, online: x.online, mdia: 0, temMdia: false,
+    rotas: x.rotas, estado: mis.estado, motivo: mis.motivo } }));
+  /** A linha da gerência recebe o bloco Missões dela; gerência sem rota com Missões fica com 0 rotas. */
+  const comMisGc = (v, gc) => comMis(v, (mis && mis.linhas[gc]) || misEstVazio());
   const soma = (d, k, v) => {
     const a = d[k];
     a.meta += v[I.meta] || 0; a.real += v[I.real] || 0; a.online += v[I.online] || 0;
@@ -1529,7 +1637,7 @@ function montarEstrat(dados, itens, cfg) {
   for (const r of dados.rotas) {
     const a = (porRota[r.gc] = porRota[r.gc] || novo());
     nRotas++;
-    for (const k of itens) {
+    for (const k of volume) {
       const v = r.v[k] || VAZIO;
       if (!(v[I.meta] > 0) || v[I.real] === null) continue; // sem meta ou sem real fica fora da soma, como no resto do painel
       soma(a, k, v); soma(totalRotas, k, v);
@@ -1542,21 +1650,21 @@ function montarEstrat(dados, itens, cfg) {
   }
   const porNome = (a, b) => a.gc.localeCompare(b.gc, 'pt-BR');
   if (!(dados.meta.origem === 'api' && dados.totaisGerencia && dados.totalEmpresa)) {
-    return { origem: 'rotas', nRotas, conciliacao: null,
-             linhas: Object.keys(porRota).map((gc) => ({ gc, nome: gc, v: porRota[gc] })).sort(porNome),
-             total: { gc: 'TOTAL', nome: 'TOTAL', v: totalRotas } };
+    return { origem: 'rotas', nRotas, conciliacao: null, missoes: mis,
+             linhas: Object.keys(porRota).map((gc) => ({ gc, nome: gc, v: comMisGc(porRota[gc], gc) })).sort(porNome),
+             total: { gc: 'TOTAL', nome: 'TOTAL', v: comMis(totalRotas, mis ? mis.total : misEstVazio()) } };
   }
   const daApi = (vals) => {
     const o = novo();
-    for (const k of itens) soma(o, k, vals[k] || VAZIO);
+    for (const k of volume) soma(o, k, vals[k] || VAZIO);
     for (const g of compRefri) soma(o, CHAVE_REFRI, vals[g] || VAZIO);
     return o;
   };
-  const total = { gc: 'TOTAL', nome: 'TOTAL', v: daApi(dados.totalEmpresa) };
+  const total = { gc: 'TOTAL', nome: 'TOTAL', v: comMis(daApi(dados.totalEmpresa), mis ? mis.total : misEstVazio()) };
   const canal = totalRotas[CHAVE_REFRI].real, todas = total.v[CHAVE_REFRI].real;
   return {
-    origem: 'api', nRotas,
-    linhas: dados.totaisGerencia.map((g) => ({ gc: g.gc, nome: g.nome, v: daApi(g.v) })).sort(porNome),
+    origem: 'api', nRotas, missoes: mis,
+    linhas: dados.totaisGerencia.map((g) => ({ gc: g.gc, nome: g.nome, v: comMisGc(daApi(g.v), g.gc) })).sort(porNome),
     total,
     conciliacao: { refriCanal: canal, refriTotal: todas, pct: todas > 0 ? (canal / todas) * 100 : null },
   };
@@ -1597,12 +1705,21 @@ function pontosBand(dados, itens, cfg) {
     const r = totalDoMes(mes), u = (acum.usados || []).find((x) => x.mes === mes) || null;
     const pilares = itens.map((chave) => {
       const x = r.total ? r.total[chave] : null;
+      // Missões Guiadas validada (outubro): o pilar entra em 100% pelo MESMO caminho do motor que pontua as rotas
+      // e os SVs (`calcPilar` com `missaoValidada`), sem meta e sem nenhum número escrito aqui.
+      const validada = chave === CHAVE_MISSOES && x && x.estado === 'validada';
       // pilar sem meta no mês não pontua e não vira zero: pontos null, e o mês fica incompleto
-      const p = x && x.meta > 0 ? M.calcPilar({ meta: x.meta, real: x.real, online: x.online }) : null;
+      const p = validada ? M.calcPilar({ meta: x.meta, real: x.real, online: x.online }, { missaoValidada: true })
+        : x && x.meta > 0 ? M.calcPilar({ meta: x.meta, real: x.real, online: x.online }) : null;
       return { chave, meta: x ? x.meta : null, real: x ? x.real : null, online: x ? x.online : null,
-               pct: p ? p.pct : null, pctTexto: p ? p.pctTexto : '-', pontos: p ? p.pontos : null, semMeta: !p };
+               pct: p ? p.pct : null, pctTexto: p ? p.pctTexto : '-', pontos: p ? p.pontos : null, semMeta: !p,
+               validada: !!(p && p.validada), estado: (x && x.estado) || null,
+               // o motivo do bloco Missões (sem meta configurada, arquivo de outro mês) nunca é "pilar sem meta"
+               motivo: !p && x && x.motivo ? x.motivo : null };
     });
-    const faltam = pilares.filter((p) => p.semMeta).length;
+    const semMeta = pilares.filter((p) => p.semMeta && !p.motivo).length;
+    const motivos = pilares.filter((p) => p.semMeta && p.motivo).map((p) => p.motivo);
+    const faltam = semMeta + motivos.length;
     return {
       mes, rotulo: mes === mesRef ? dados.meta.rotulo : (u && u.rotulo) || NOMES_MES[mes], anomes: anomes(mes),
       corrente: mes === mesRef, indisponivel: r.total === null,
@@ -1611,7 +1728,10 @@ function pontosBand(dados, itens, cfg) {
       pilares, maximo,
       pontos: r.total === null ? null : pilares.reduce((s, p) => s + (p.pontos || 0), 0),
       incompleto: r.total === null || faltam > 0,
-      motivo: r.motivo || (faltam ? `${faltam} ${faltam === 1 ? 'pilar' : 'pilares'} sem meta no mês` : null),
+      motivo: r.motivo || (faltam
+        ? [semMeta ? `${semMeta} ${semMeta === 1 ? 'pilar' : 'pilares'} sem meta no mês` : null]
+          .concat(motivos).filter(Boolean).join(' · ')
+        : null),
     };
   });
   const comPontos = meses.filter((m) => m.pontos !== null);
@@ -1832,11 +1952,14 @@ function consultaFechamento(dados, mes, cfg, confrontos, trocas) {
 function estratDoFechado(d, cfg) {
   if (!d.totaisGerencia || !d.totalEmpresa) return null;
   const fora = ['Volume Refri Single']; // já está dentro da coluna % Refri, como na aba Estratégicos
-  const itens = pilaresDaConsulta(cfg, d.meta.mes)
-    .filter((p) => p.tipo === 'volume' && !fora.includes(p.nome) && cfg.fonteDoPilar[p.nome])
-    .map((p) => ({ nome: p.nome, chave: cfg.fonteDoPilar[p.nome] }));
+  // Missões Guiadas entra com as mesmas regras da aba (decisão informada pela IM em 30/11/2026): no mês fechado ela
+  // só vale com o missoes.json do próprio mês, e `missoesEstrat` é quem recusa o arquivo de outro mês.
+  const itens = ordemEstrat(pilaresDaConsulta(cfg, d.meta.mes))
+    .filter((p) => p.tipo === 'missao' || (p.tipo === 'volume' && !fora.includes(p.nome) && cfg.fonteDoPilar[p.nome]))
+    .map((p) => ({ nome: p.nome, missao: p.tipo === 'missao',
+                   chave: p.tipo === 'missao' ? CHAVE_MISSOES : cfg.fonteDoPilar[p.nome] }));
   const est = montarEstrat(d, itens.map((i) => i.chave), cfg);
-  return { itens, linhas: est.linhas, total: est.total, origem: est.origem };
+  return { itens, linhas: est.linhas, total: est.total, origem: est.origem, missoes: est.missoes || null };
 }
 
 /*
@@ -1910,9 +2033,11 @@ function colunasEstrat(c) {
   const cols = [{ rotulo: 'Gerência', tipo: 'texto', largura: 11 }, { rotulo: 'Nome', tipo: 'texto', largura: 22 }];
   for (const i of (c.estrat ? c.estrat.itens : [])) {
     const r = ROT_PILAR(i.nome);
-    cols.push({ rotulo: r + ' · Meta', tipo: 'volume', largura: 14, grupo: r });
-    cols.push({ rotulo: r + ' · Real', tipo: 'volume', largura: 14, grupo: r });
-    cols.push({ rotulo: r + ' · Dif', tipo: 'volume', largura: 13, grupo: r });
+    // Missões Guiadas é CONTAGEM de cliente × produto: inteiro, sem casa decimal (volume é que tem 1 casa)
+    const t = i.missao ? 'inteiro' : 'volume';
+    cols.push({ rotulo: r + ' · Meta', tipo: t, largura: 14, grupo: r });
+    cols.push({ rotulo: r + ' · Real', tipo: t, largura: 14, grupo: r });
+    cols.push({ rotulo: r + ' · Dif', tipo: t, largura: 13, grupo: r });
     cols.push({ rotulo: r + ' · %', tipo: 'pct', largura: 10, grupo: r });
   }
   return cols.concat([{ rotulo: '% Refrigerantes', tipo: 'pct', largura: 13 }]);
@@ -1988,7 +2113,8 @@ function contextoFechamento(c, cfg) {
     ['Gatilho de pontos', `Consultor ${R.gatilhoPontos.RT} no mês · SV ${R.gatilhoPontos.SV} acumulados no trimestre`],
     ['Bônus de confronto', `+${R.bonusConfronto} só para o SV vencedor, depois do fechamento do mês; as rotas da mesa não recebem (por isso a coluna da visão Consultor é sempre 0)`],
     ['Posição', 'oficial só para quem bate os dois gatilhos; nas outras linhas é apenas a ordem da tela, por pontos'],
-    ['Estratégicos', 'só volume por gerência, com todas as rotas que tiveram Real: sem pontos, sem gatilhos e sem premiação'],
+    ['Estratégicos', 'volume por gerência, com todas as rotas que tiveram Real, mais o pilar Missões Guiadas '
+      + '(somado das rotas, nunca dos totais da API): sem pontos, sem gatilhos e sem premiação'],
     ['Linhas', VISOES_FECHAMENTO.map((v) => `${v.aba}: ${(tabelaFechamento(c, v.id).linhas || []).length}`).join(' · ')],
   ];
   if ((c.pilares || []).some((p) => p.tipo === 'missao') && R.missaoValidadaMeses.includes(c.mes)) {
@@ -2004,6 +2130,15 @@ function contextoFechamento(c, cfg) {
   if (c.simulado) linhas.push(['ATENÇÃO', 'DADOS SIMULADOS: este fechamento não é real']);
   if (c.semPilares) linhas.push(['ATENÇÃO', `${c.semPilares}: nada foi calculado neste mês`]);
   if (!c.estrat && c.motivoEstrat) linhas.push(['Estratégicos indisponível', c.motivoEstrat]);
+  // estado do pilar Missões nos Estratégicos deste mês, sempre por extenso (nunca uma coluna vazia sem explicação)
+  if (c.estrat && c.estrat.missoes) {
+    const mis = c.estrat.missoes;
+    linhas.push(['Estratégicos · Missões Guiadas', mis.estado === 'ok'
+      ? `meta ${mis.total.meta} (${mis.metaPorRota} por rota × ${mis.rotas} rotas com missão), somada das rotas por `
+        + 'supervisão e gerência: a API não publica o pilar nos totais'
+      : `${mis.estado}: ${mis.motivo}`]);
+    for (const a of mis.alertas) linhas.push(['Estratégicos · Missões Guiadas (aviso)', a]);
+  }
   if ((c.mesesIncompletos || []).length) {
     linhas.push(['Acumulado do trimestre incompleto', c.mesesIncompletos.map((x) => x.motivo).join('; ')]);
   }
@@ -2184,7 +2319,7 @@ function planilhaXlsx(abas) {
 if (typeof module === 'object' && module.exports) {
   module.exports = { CONFIG, montarEntrada, svKey, dadosDaApi, carregarDados, componentesRefri, comCanais,
                      fechadoDaApi, pilaresDoMes, pilaresDefinidos, PILARES_NO_MES, mesConfigurado, aplicarCoringas, NOMES_MES,
-                     montarEstrat, pontosBand, CHAVE_REFRI,
+                     montarEstrat, pontosBand, CHAVE_REFRI, CHAVE_MISSOES, missoesEstrat, ordemEstrat,
                      AJUSTES_LOCAL, PILARES_CORINGA, EXTRAS_MAX, CONFRONTOS_MAX, MESES_Q4, IDS_FIXOS, AGRUPADORES_FIXOS,
                      normalizarTexto, pilarDoExtra, normalizarExtras, normalizarConfrontos, normalizarAjustes, aplicarAjustes,
                      carregarAjustes, urlPublicacao, MotorPadrao, itensDosAjustes, objetoDosItens, rotuloItem, textoItem,
