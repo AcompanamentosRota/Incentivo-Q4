@@ -108,7 +108,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | `backend/scripts/diagnosticar_real.py` | compara o Real da API com o Real do SAC; só leitura | pessoas (PR) |
 | `backend/scripts/reabrir_fechado.py` | volta um mês fechado de oficial para prévia (ajuste único) | pessoas (PR) |
 | `backend/tests/` | testes do back-end, sem rede | pessoas (PR) |
-| `painel-q4/src/` | `motor.js` (cálculo, com a troca de apuração `trocarApuracaoDoMes`), `adapter.js` (API→motor, `CONFIG` com `pilaresConfig` e `missoesConfig`, Missões Guiadas (`missoesDoMes`, `somaDasMissoes`, `fonteDasMissoes`, `estadoMissoes`), consulta do fechamento, pontos da Band da aba Estratégicos (`pontosBand`) e gerador de `.xlsx`), `app.tpl.html` (tela) | pessoas (PR) |
+| `painel-q4/src/` | `motor.js` (cálculo, com a troca de apuração `trocarApuracaoDoMes`), `adapter.js` (API→motor, `CONFIG` com `pilaresConfig` e `missoesConfig`, Missões Guiadas (`missoesDoMes`, `somaDasMissoes`, `fonteDasMissoes`, `estadoMissoes`, `missoesEstrat`), consulta do fechamento, pontos da Band da aba Estratégicos (`pontosBand`) e gerador de `.xlsx`), `app.tpl.html` (tela) | pessoas (PR) |
 | `painel-q4/data/data.json` | base embutida: canal de cada rota e plano B sem API | `painel-q4/scripts/preparar_dados.py` |
 | `painel-q4/docs/` | **fonte de verdade das regras do incentivo** | pessoas (PR) |
 | `painel-q4/tests/` | testes do motor e do adaptador | pessoas (PR) |
@@ -127,7 +127,8 @@ incentivo (Rota, Supervisão, Ranking, Detalhe, Confrontos). A aba Estratégicos
 gerência inteira, somando os totais da API (`gerencias/{GC}.json` e `resumo.json`), que incluem todas as
 rotas com Real.
 Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no % da linha TOTAL; leitura de volume,
-não vale premiação — seção 5).
+não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Guiadas** por gerência e no Total Band
+(`missoesEstrat`, somado das rotas: a API não publica o pilar nos totais — seção 5).
 
 ## 3. Comandos (todos verificados nesta máquina)
 
@@ -203,7 +204,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.2, 25/11/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.3, 30/11/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -332,6 +333,25 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   e nada disso é digitado na tela. Pilar **sem meta** não pontua, vira "–" e deixa o mês **incompleto** (nunca zero);
   mês fechado ausente, com falha ou sem `totais` no snapshot fica **indisponível** e o acumulado, incompleto — nunca se
   soma rota por rota. O selo do mês fechado é o `estadoFechado` da tela (prévia × oficial); o vigente é parcial.
+- **Missões Guiadas nos Estratégicos (30/11/2026, etapa 31, decisão informada pela IM; documento de regras v4.3,
+  seções 1, 4 e 8):** a aba passou a acompanhar o pilar, porque os Estratégicos são medidos nos pilares da SV Mista e
+  Missões Guiadas é um deles. **Nada novo é apurado:** meta e realizado saem da **mesma fonte das rotas**
+  (`fonteDasMissoes` + `linhaDasMissoes`), somados por `r.sv` e por `r.gc` de `dados.rotas` em
+  **`missoesEstrat`** (adaptador, função pura) — nenhuma segunda leitura do `missoes.json`, nenhum cruzamento novo.
+  A **meta** é `metaPorRota` × **as rotas que têm missão** (rota da API fora do arquivo não soma 10); rota do arquivo
+  que a aba não soma (sem gerência no cadastro, ou sem canal) vira **alerta com o código**, nunca descarte em
+  silêncio. O bloco entra em `montarEstrat` pela chave **`CHAVE_MISSOES`** e **nunca** vem dos totais da API, que não
+  têm o pilar; ele fica **fora** da soma de volume, do **% Refri** e da conciliação, e sai como **inteiro** (é
+  contagem de cliente × produto). **Estados**, sempre por extenso na tela: `validada` (outubro, em 100% pelo próprio
+  `calcPilar` com `missaoValidada`), `ok`, `sem dados` (mês sem meta em `missoesConfig`) e `indisponivel` — este
+  último quando o `missoes.json` **não é do mês pedido** (`anomes`), porque o arquivo é de um mês só e não congela com
+  o fechamento. A **conferência** compara a soma das gerências, a das supervisões e a das rotas (Total Band esperado =
+  `metaPorRota` × rotas com missão; em 30/11/2026, 2.010 = 10 × 201): diferença é **faixa amarela** e aviso em
+  Regras > Dados e alertas, e **nada é ajustado**. No **quadro da Band** o pilar entra como mais um — o máximo passou
+  a ser nº de pilares × a maior faixa (**5 × 5 = 25**), calculado, nunca digitado —, e a lista por pilar foi para
+  **duas colunas** (`.etppl`) para a aba continuar **sem rolagem** em 1920×1080, 1920×940 e 1366×768. A consulta do
+  fechamento e o `.xlsx` seguem as mesmas regras. **Rota e SV não mudam**: a MG das outras abas e `fonteDasMissoes`
+  ficaram como estavam (pendências 6 e 7 do documento de regras).
   Na mesma etapa a tabela foi para **13 px** (rótulos de coluna 12 px, linhas de 27 px, altura total 515 px, sem
   rolagem em 1920×1080, 1920×940 e 1366×768), os **rótulos das colunas ficaram centralizados** (`.sl.c`, que já
   existia) e a tabela passou a usar as classes e cores da **aba Supervisão**, inclusive o **quadradinho `.pchip`**
@@ -629,6 +649,12 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   aparece "sem dados" e não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de 100%
   assumido. Quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões: o realizado do pilar continua
   vindo do `missoes.json` do momento (pendência 5 do documento de regras).
+  **Na virada para dezembro (01/12/2026), atenção à Missões Guiadas de novembro:** o `missoes.json` é de **um mês só**
+  e passa a ser o de dezembro. Nos **Estratégicos** isso já está tratado — `missoesEstrat` compara o `anomes` do
+  arquivo com o mês pedido e, se não baterem, o mês fica **"indisponível"** (o quadro da Band marca o mês
+  incompleto), nunca com o número de outro mês. Nas abas **Rota** e **Supervisão** `fonteDasMissoes` ainda **não**
+  compara, então o realizado de novembro nelas passará a vir do arquivo de dezembro, e com ele o **acumulado do
+  trimestre do SV**: é a **pendência 6** do documento de regras (etapa própria, não decida sozinho).
 - **Acumulado do SV:** o adaptador lê os meses fechados do trimestre (`index.json` → `fechados`), cada mês é
   calculado com os pilares e os confrontos dele, e o motor recebe todos os meses até o vigente. Mês fechado ausente
   ou com falha: aviso, acumulado "incompleto" (`mesesIncompletos` na entrada do motor) e SV sem posição oficial.

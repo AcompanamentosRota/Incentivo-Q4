@@ -400,7 +400,9 @@ button{background:none;border:0;cursor:pointer}
 .etpcx .se.of{color:#7dffa0}.etpcx .se.pc{color:#ffd978}.etpcx .se.nd{color:#ffb3bd}
 .etpdet{min-width:0}
 .etpdet>small{display:block;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);line-height:14px}
-.etppl{display:grid;grid-template-columns:minmax(0,320px)}
+/* duas colunas desde a etapa 31 (5º pilar, Missões Guiadas): em uma coluna só o quadro ficava 17 px mais alto
+   e a tabela passava a rolar em 1920x940. Com duas, 5 pilares ocupam 3 linhas e a aba continua sem rolagem. */
+.etppl{display:grid;grid-template-columns:repeat(2,minmax(0,300px));column-gap:22px}
 .etppl>div{display:flex;align-items:center;gap:7px;height:17px;font-size:12px;font-weight:600;min-width:0}
 .etpsw{flex:none;width:9px;height:9px;border-radius:2px;background:var(--gc)}
 .etppl .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.04em;color:#d8dbe2}
@@ -695,12 +697,21 @@ $('rodpts').textContent = DADOS.meta.fechamento
   : `Pontos são a posição atual sobre Real + Online e mudam até o fechamento do mês; o +${R.bonusConfronto} do confronto só entra no fechamento. O % é truncado, nunca arredondado.`;
 const txtNav = (n)=> n===1 ? '1 ajuste só neste navegador' : `${n} ajustes só neste navegador`;
 if (AJ.ativo) document.querySelectorAll('.aj-tag').forEach(e=>{ e.hidden=false; e.textContent = 'Ajustes do admin' + (N_NAV ? ' · ' + txtNav(N_NAV) : ''); });
-/* faixa de aviso: ajustes.json publicado ilegível (vermelho) ou com valor inválido (amarelo). Nunca cai no padrão em silêncio. */
-if (AJ.erroPublicado || AVISOS_PUB.length) {
+/* Missões Guiadas nos Estratégicos (etapa 31): a conferência de soma do adaptador. A soma das gerências, a das
+   supervisões e a das rotas têm de coincidir; se não coincidirem, é faixa amarela e aviso em Dados e alertas, e
+   NADA é ajustado. O texto do aviso vem de `missoesEstrat`: a tela não decide nem corrige número nenhum. */
+const MIS_EST = SEMCALC ? null : missoesEstrat(DADOS, CONFIG, MES);
+const MIS_EST_AVISOS = (MIS_EST && MIS_EST.alertas) || [];
+const MIS_EST_SOMA_RUIM = !!(MIS_EST && MIS_EST.conferencia && !MIS_EST.conferencia.ok);
+/* faixa de aviso: ajustes.json publicado ilegível (vermelho) ou com valor inválido / soma das Missões fora (amarelo).
+   Nunca cai no padrão em silêncio. */
+if (AJ.erroPublicado || AVISOS_PUB.length || MIS_EST_SOMA_RUIM) {
   const el = $('alerta-aj');
   el.textContent = AJ.erroPublicado
     ? `⚠️ O ajustes.json publicado não pôde ser lido: ${AJ.erroPublicado}. Os ajustes publicados estão sendo ignorados e o painel usa o padrão${N_NAV?' e os ajustes deste navegador':''} (ver Regras > Administração).`
-    : `⚠️ O ajustes.json publicado tem ${AVISOS_PUB.length===1?'1 valor inválido, ignorado':AVISOS_PUB.length+' valores inválidos, ignorados'}: ${AVISOS_PUB[0]}${AVISOS_PUB.length>1?' e mais '+(AVISOS_PUB.length-1):''} (ver Regras > Dados e alertas).`;
+    : AVISOS_PUB.length
+    ? `⚠️ O ajustes.json publicado tem ${AVISOS_PUB.length===1?'1 valor inválido, ignorado':AVISOS_PUB.length+' valores inválidos, ignorados'}: ${AVISOS_PUB[0]}${AVISOS_PUB.length>1?' e mais '+(AVISOS_PUB.length-1):''} (ver Regras > Dados e alertas).`
+    : `⚠️ ${MIS_EST.alertas[MIS_EST.alertas.length-1]} (ver Regras > Dados e alertas).`;
   el.classList.toggle('amb', !AJ.erroPublicado);
   el.hidden = false;
   $('stage').classList.add('com-alerta');
@@ -726,6 +737,10 @@ function filtrada(){
 // todos os volumes aparecem com 1 casa decimal (mesmo formato do motor)
 const numF = (n)=> M.fmtVolume(n);
 const sgn = (n)=> n===0 ? '0,0' : (n<0?'-':'+') + numF(Math.abs(n));
+/* Missões Guiadas é CONTAGEM de cliente × produto, não volume: inteiro, sem casa decimal (etapa 31). O % continua
+   truncado em 1 casa, com vírgula, pelo motor. */
+const numI = (n)=> n===null || n===undefined ? '–' : Math.round(n).toLocaleString('pt-BR');
+const sgnI = (n)=> n===0 ? '0' : (n<0?'-':'+') + numI(Math.abs(n));
 const chip = (txt,t)=>`<span class="chip t${t}">${txt}</span>`;
 // etiqueta do segmento ao lado do canal (Mini/Mod na Segmentada; Neutraliza, Eventual, Coke Net ou Virtual sem canal)
 /* Troca de apuração (ajuste manual num mês oficial): a tela não escreve nenhum texto dela — etiqueta, frase da
@@ -1075,45 +1090,63 @@ function renderRank(){
 /* ---------- estratégicos: gerências x todos os itens, Mista e Segmentada juntas ---------- */
 /* Refri Single fica fora do Estratégicos: já está dentro da coluna % Refri. */
 const FORA_ESTRAT = ['Volume Refri Single'];
+/* Missões Guiadas entra na aba desde 30/11/2026 (decisão informada pela IM): os Estratégicos são medidos nos pilares
+   da SV Mista, e ela é um deles. Meta e realizado vêm somados das rotas pelo adaptador (`missoesEstrat`), porque os
+   totais da API não trazem o pilar. Fica por último, como nas abas Rota e Supervisão (`ordemEstrat`, do adaptador). */
 function itensEstrat(){
   const out = [];
   ['Mista','Segmentada'].forEach(c=>pilaresDo(c).forEach(p=>{
-    if(p.tipo==='volume' && !FORA_ESTRAT.includes(p.nome) && !out.some(x=>x.nome===p.nome)) out.push(p);
+    if((p.tipo==='volume'||p.tipo==='missao') && !FORA_ESTRAT.includes(p.nome) && !out.some(x=>x.nome===p.nome)) out.push(p);
   }));
-  return out;
+  return ordemEstrat(out);
 }
-/* Mesmas colunas das abas Rota e Supervisão: Meta, M. dia, Real, Hoje, Dif e %. */
+/* Mesmas colunas das abas Rota e Supervisão: Meta, M. dia, Real, Hoje, Dif e %. Missões Guiadas não tem meta dia (a
+   fonte não a traz e nada é suposto): a coluna sai da tela, como no resto do painel (`semMetaDia`). */
 const COLS_EST = ['Meta','M. dia','Real','Hoje','Dif','%'];
+const colsEst = (b)=> b.mis ? COLS_EST.filter(l=>l!=='M. dia') : COLS_EST;
+/* Estado do pilar Missões nos Estratégicos, sempre por extenso e sempre visível (nunca só cor, nunca célula vazia
+   sem explicação). A chave do estado e o motivo vêm do adaptador; o 100% da validada, da regra do motor. */
+const ESTADO_MIS = { validada:`validada ${M.fmtPct(R.missaoValidadaPct)} (sem meta)`, 'sem dados':'sem dados', indisponivel:'indisponível' };
+const rotEstadoMis = (e)=> ESTADO_MIS[e] || e;
+const txtEstadoMis = (mis)=> rotEstadoMis(mis.estado) + (mis.motivo ? ' · ' + mis.motivo : '');
 function renderEstrat(){
   const itens = itensEstrat();
-  const blocos = itens.map(p=>({ chave:fonteDe(p.nome), rot:rotuloPilar(p.nome), g:grupo(p.nome) }));
+  const blocos = itens.map(p=>({ chave: p.tipo==='missao' ? CHAVE_MISSOES : fonteDe(p.nome),
+                                 rot:rotuloPilar(p.nome), g:grupo(p.nome), mis: p.tipo==='missao' }));
   /* Os números vêm do adaptador: com a API, os totais da própria API (gerência inteira, todas as rotas com
-     Real); sem ela, a soma das rotas do incentivo. A tela só formata. */
+     Real); sem ela, a soma das rotas do incentivo. Missões Guiadas não está nos totais da API: ela vem somada
+     das rotas por `missoesEstrat`, no mesmo `montarEstrat`. A tela só formata. */
   const est = montarEstrat(DADOS, blocos.map(b=>b.chave), CONFIG);
-  const linhas = est.linhas, tot = est.total.v;
+  const linhas = est.linhas, tot = est.total.v, mis = est.missoes;
   renderPontosBand(blocos);
   const pctDe = (x)=> x.meta>0 ? (x.real + x.online)/x.meta*100 : null;
   const difDe = (x)=> x.real + x.online - x.meta;
   const celulas = (d, b)=>{
     const x = d[b.chave], pct = pctDe(x);
-    return [numF(x.meta), x.temMdia ? numF(x.mdia) : '–', numF(x.real), numF(x.online),
-            pct===null ? '–' : sgn(difDe(x)), pct===null ? '–' : M.fmtPct(pct)];
+    /* Missões é contagem (inteiro); sem rota com missão no mês a célula fica "–" e o estado aparece por
+       extenso no cabeçalho da aba e na nota, nunca só como vazio. */
+    const n = b.mis ? numI : numF, sg = b.mis ? sgnI : sgn, vazio = b.mis && !(x.rotas>0);
+    const v = [vazio ? '–' : n(x.meta), x.temMdia ? n(x.mdia) : '–', vazio ? '–' : n(x.real),
+               vazio ? '–' : n(x.online),
+               pct===null ? '–' : sg(difDe(x)), pct===null ? '–' : M.fmtPct(pct)];
+    return b.mis ? v.filter((_,i)=>i!==1) : v;   /* Missões não tem M. dia: a coluna sai da tela */
   };
   const todas = linhas.map(l=>l.v).concat([tot]);
   const maior = (b, i)=> todas.reduce((m,d)=>{ const s = celulas(d,b)[i]; return s.length>m.length ? s : m; }, '');
   const cols = [{ textos: linhas.map(l=>l.gc).concat(['Gerência','TOTAL']), flex:true }], grupos = [];
   blocos.forEach(b=>{
     const ini = cols.length;
-    COLS_EST.forEach((l,i)=>cols.push({ textos:[l, maior(b,i)] }));
+    colsEst(b).forEach((l,i)=>cols.push({ textos:[l, maior(b,i)] }));
     grupos.push({ ini, fim: cols.length-1, textos:[b.rot] });
   });
   cols.push({ textos:['% Refri','gatilho '+R.gatilhoVolumePct+'%','100,0%'] });
   GRID = ajustarGrid(cols, 'ethead', 'estrat', grupos, 9, 13);   /* corpo em 13px, decidido em 23/11/2026 */
   let h = `<div class="hh lf" style="grid-column:1">Gerência</div>`, col = 2;
   blocos.forEach(b=>{
-    h += `<div class="gh ${b.g}" style="grid-column:${col} / span ${COLS_EST.length}">${esc(b.rot)}</div>`;
-    COLS_EST.forEach((l,i)=>{ h += `<div class="sl c ${b.g} ${i===0?'gs':''}" style="grid-column:${col+i}">${l}</div>`; });
-    col += COLS_EST.length;
+    const labs = colsEst(b);
+    h += `<div class="gh ${b.g}" style="grid-column:${col} / span ${labs.length}">${esc(b.rot)}</div>`;
+    labs.forEach((l,i)=>{ h += `<div class="sl c ${b.g} ${i===0?'gs':''}" style="grid-column:${col+i}">${l}</div>`; });
+    col += labs.length;
   });
   h += `<div class="hh" style="grid-column:${col}">% Refri<small>gatilho ${R.gatilhoVolumePct}%</small></div>`;
   $('ethead').style.gridTemplateColumns = GRID;
@@ -1121,13 +1154,15 @@ function renderEstrat(){
   const linhaEst = (nome, d, cls)=>{
     let c = `<div class="rt">${esc(nome)}</div>`;
     blocos.forEach(b=>{
-      const x = d[b.chave], v = celulas(d, b), dif = difDe(x), pct = pctDe(x);
+      const x = d[b.chave], v = celulas(d, b), dif = difDe(x), pct = pctDe(x), labs = colsEst(b);
       const cor = pct===null ? '' : dif<0 ? 'color:#ffb3bd' : 'color:#7dffa0';
       /* o quadradinho do % usa a faixa do motor (M.faixaPontos): a tela não tem segunda tabela de faixas */
-      const pc = pct===null ? v[5] : `<span class="pchip t${tier(M.faixaPontos(x.real + x.online, x.meta))}">${v[5]}</span>`;
-      c += `<div class="${b.g} n gs">${v[0]}</div><div class="${b.g} n m">${v[1]}</div><div class="${b.g} n">${v[2]}</div>`
-         + `<div class="${b.g} n m">${v[3]}</div><div class="${b.g} n" style="${cor}">${v[4]}</div>`
-         + `<div class="${b.g} n b">${pc}</div>`;
+      const fim = labs.length-1;
+      const pc = pct===null ? v[fim] : `<span class="pchip t${tier(M.faixaPontos(x.real + x.online, x.meta))}">${v[fim]}</span>`;
+      labs.forEach((l,i)=>{
+        const cl = `${b.g} n${i===0?' gs':''}${l==='M. dia'||l==='Hoje'?' m':''}${i===fim?' b':''}`;
+        c += `<div class="${cl}"${l==='Dif'?` style="${cor}"`:''}>${i===fim?pc:v[i]}</div>`;
+      });
     });
     const rp = pctDe(d[CHAVE_REFRI]);
     c += `<div class="n b${rp!==null && rp>=R.gatilhoVolumePct?' ok':''}">${rp===null?'–':M.fmtPct(rp)}</div>`;
@@ -1138,16 +1173,24 @@ function renderEstrat(){
   $('etsub').innerHTML = `<span><b>${linhas.length}</b>gerências</span>`
     + (api ? `<span>todas as rotas com Real</span>` : `<span><b>${est.nRotas}</b>rotas</span>`)
     + (!api && DADOS.semCanal.length ? `<span><b>${DADOS.semCanal.length}</b>sem canal</span>` : '')
-    + (REFRI_CAT ? '' : `<span class="tag">% Refri provisório</span>`);
+    + (REFRI_CAT ? '' : `<span class="tag">% Refri provisório</span>`)
+    /* Missões Guiadas: o papel do pilar e o estado dele ficam aqui, por extenso e sempre visíveis (a aba é feita
+       para print). O rodapé da aba não cresce: cada linha a mais nele tira altura da tabela. */
+    + (!mis ? '' : mis.estado==='ok'
+       ? `<span>contagem de missões fora do volume e do % Refri</span>`
+       : `<span class="tag">${esc(rotuloPilar(PILAR_MISSAO))}: ${esc(rotEstadoMis(mis.estado))}</span>`);
   $('etrows').innerHTML = linhas.map(l=>linhaEst(l.gc, l.v)).join('');
   $('ettot').innerHTML = linhaEst('TOTAL', tot, 'gtot');
   const cc = est.conciliacao;
-  $('etnota').innerHTML = api
+  /* O rodapé da aba fica com o texto de sempre: ele é `flex:none` e cada linha a mais nele tira altura da tabela
+     (a aba tem de caber sem rolagem em 1920x1080, 1920x940 e 1366x768). Missões Guiadas aparece por extenso no
+     cabeçalho da aba (`etsub`) e com todo o detalhe em Regras > Dados e alertas. */
+  $('etnota').innerHTML = (api
     ? `Inclui todas as rotas com Real, também as de fora do incentivo (sem canal, Neutraliza, virtuais e eventuais). `
       + `Rotas do incentivo (Mista e Segmentada): Refrigerantes ${numF(cc.refriCanal)} de ${numF(cc.refriTotal)} cx `
       + `(${cc.pct===null?'–':M.fmtPct(cc.pct)}).`
     : `<span class="tag">base embutida: só rotas do incentivo</span>`
-      + ` Sem a API, a aba soma apenas as ${est.nRotas} rotas de canal Mista ou Segmentada: não é a gerência inteira.`;
+      + ` Sem a API, a aba soma apenas as ${est.nRotas} rotas de canal Mista ou Segmentada: não é a gerência inteira.`);
 }
 
 /* Quadro de pontos da Band (etapa 30, pedido da Karen de 23/11/2026): as faixas do incentivo aplicadas ao % de cada
@@ -1176,7 +1219,7 @@ function renderPontosBand(blocos){
   const porPilar = !vig ? '' : blocos.map((b,i)=>{
     const p = vig.pilares[i];
     return `<div><span class="etpsw ${b.g}"></span><span class="nm">${esc(b.rot)}</span>`
-      + `<span class="pc">${p.pct===null?'–':esc(p.pctTexto)}</span>`
+      + `<span class="pc">${p.pct===null?(p.estado?esc(rotEstadoMis(p.estado)):'–'):esc(p.pctTexto)}</span>`
       + `<span class="pt${p.pontos===null?' dash':''}">${p.pontos===null?'–':p.pontos} pts</span></div>`;
   }).join('');
   $('etpts').innerHTML = `<div class="etpts-cab"><b>PONTUAÇÃO DA BAND</b>`
@@ -1435,6 +1478,24 @@ const SEC = [
           ['Pares elegíveis que entraram (missão × produto × cliente)', b.pares],
           ['Linhas lidas do arquivo', b.linhas],
           ['Linhas ignoradas', `${b.ignoradas} (${mot})`]])}`; })()}
+    ${(()=>{ const e = MIS_EST; if(!e) return '';
+      const c = e.conferencia;
+      return `<h3>Missões Guiadas nos Estratégicos</h3>
+      <p>Desde 30/11/2026 (decisão informada pela IM) a aba <b>Estratégicos</b> acompanha o pilar: os Estratégicos são
+      medidos nos pilares da SV Mista, e Missões Guiadas é um deles. A meta sobe de <b>rota → supervisão → gerência
+      → Band</b> (${e.metaPorRota===null?'meta do mês não configurada':numI(e.metaPorRota)+' por rota que tem missão'})
+      e o realizado é o mesmo das rotas, sem nenhum cruzamento novo. Os totais da API não trazem o pilar, por isso
+      ele é somado das rotas — e a contagem das missões <b>não entra</b> na soma de volume, no % Refri nem na
+      conciliação. Os Estratégicos continuam <b>sem pontos de pessoa, sem gatilho e sem premiação</b>.</p>
+      <p><b>Estado neste mês:</b> ${esc(rotEstadoMis(e.estado))}${e.motivo?` — ${esc(e.motivo)}`:''}.</p>
+      ${c ? T(['Conferência da soma','Meta','Real','Online','Rotas'],[
+        ['Soma das rotas', numI(c.rotas.meta), numI(c.rotas.real), numI(c.rotas.online), c.rotas.rotas],
+        ['Soma das supervisões', numI(c.supervisoes.meta), numI(c.supervisoes.real), numI(c.supervisoes.online), c.supervisoes.rotas],
+        ['Soma das gerências', numI(c.gerencias.meta), numI(c.gerencias.real), numI(c.gerencias.online), c.gerencias.rotas],
+        ['<b>Total Band</b>', '<b>'+numI(c.total.meta)+'</b>', '<b>'+numI(c.total.real)+'</b>', '<b>'+numI(c.total.online)+'</b>', '<b>'+c.total.rotas+'</b>']])
+      + `<p>As três somas ${c.ok?'<b>coincidem</b>':'<b>não coincidem</b>'}. O Total Band esperado é a meta por rota
+      × o número de rotas com missão: <b>${numI(c.esperado)}</b>. Diferença é <b>aviso</b>: nada é ajustado.</p>` : ''}
+      ${MIS_EST_AVISOS.length ? `<p><b>Avisos:</b></p><div class="chips">${MIS_EST_AVISOS.map(a=>`<span>${esc(a)}</span>`).join('')}</div>` : ''}`; })()}
     ${MISS.acimaDosElegiveis.length ? `<h3>Rotas acima dos próprios elegíveis (${MISS.acimaDosElegiveis.length})</h3>
     <p>A realização conta na <b>rota da chave da meta</b> e o elegível, na <b>rota do cliente</b>. Quando as duas diferem, a rota que recebeu pode passar o número de elegíveis dela. Não é erro e nada é recalculado: a meta do pilar é a da configuração, não os elegíveis.</p>
     ${T(['Missão','Rota que recebeu','Feito','Elegíveis próprios','Veio da rota do cliente'],

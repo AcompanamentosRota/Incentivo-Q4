@@ -91,7 +91,9 @@ meta do cliente = META_NEG do cliente; pedidos de hoje à parte (`online_hoje`).
 mesmo site (`./api/v1/`) ao abrir; por isso fica neste repositório: com o Pages privado, uma página em outro
 endereço não consegue ler a API. Da API vêm meta, realizado, online e meta dia de cada rota e, na aba
 Estratégicos, os totais de cada gerência e da empresa (`gerencias/{GC}.json` e `resumo.json`), que incluem
-todas as rotas com Real, inclusive as de fora do incentivo; o canal
+todas as rotas com Real, inclusive as de fora do incentivo. Desde 30/11/2026 essa aba traz também o pilar
+**Missões Guiadas** por gerência e no Total Band: como a API não o publica nos totais, ele é somado das rotas
+a partir do `missoes.json`, a mesma fonte das abas Rota e Supervisão. O canal
 (Mista/Segmentada) ainda vem da base de segmentação embutida (`painel-q4/data/data.json`). Aberto direto do
 computador, sem a API, o painel usa essa base embutida inteira e avisa no rodapé ("base embutida").
 

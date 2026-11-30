@@ -3002,3 +3002,244 @@ test('etapa 30: a aba Estratégicos usa as classes e os tokens da Supervisão, e
     assert.ok(resto.includes(cor), 'cor nova inventada no quadro: ' + cor);
   }
 });
+
+// ── etapa 31: Missões Guiadas na aba Estratégicos (decisão informada pela IM em 30/11/2026) ──
+// Fixtures sintéticas (nomes fictícios): 3 gerências, 6 supervisões e 12 rotas com missão. Nenhum número vem da
+// API publicada e nenhuma meta é escrita à mão fora da configuração do mês.
+const { missoesEstrat, CHAVE_MISSOES, ordemEstrat, estadoMissoes: estMis } = require('../src/adapter.js');
+
+const MG_GCS = ['Aa', 'Bb', 'Cc'];                      // 3 gerências
+const MG_ROTAS = [];                                    // 12 rotas: 2 por supervisão, 2 supervisões por gerência
+MG_GCS.forEach((gc, g) => [1, 2].forEach((s) => [1, 2].forEach((r) => {
+  MG_ROTAS.push({ gc, sv: `Sv. ${gc}.${s}`, rota: `${gc.toUpperCase()}${s}${r}`, canal: 'Mista', sub: null, v: {} });
+})));
+/** missoes.json sintético: duas missões que contam e uma que não conta, com realizado e online por rota. */
+const MG_ARQUIVO = (porRota, online, extra) => ({
+  anomes: '202611', fonte: 'cobertura',
+  missoes: [
+    { codigo: '900', nome: 'Aumente A Família', rotas: porRota, rotas_online: online || {} },
+    { codigo: '901', nome: 'Traga De Volta', rotas: Object.fromEntries(Object.keys(porRota).map((r) => [r, 1])),
+      rotas_online: {} },
+    { codigo: '902', nome: 'Missão Que Não Conta', rotas: { AA11: 999 }, rotas_online: { AA11: 999 } },
+  ].concat(extra || []),
+});
+/** Dados do painel só com o que o bloco Missões usa. */
+const MG_DADOS = (arquivo, mes = 11, rotas = MG_ROTAS, semCanal = []) => ({
+  meta: { origem: 'api', mes, ano: 2026, rotulo: 'Novembro/26', corte: '30/11/2026 15:45', refriCategoria: true,
+          acumulado: { meses: [10, 11], usados: [], faltando: [], previa: [] } },
+  rotas, semCanal, fechados: [], missoes: { arquivo, caminho: 'missoes.json', erro: null },
+});
+const MG_REAL = Object.fromEntries(MG_ROTAS.map((r, i) => [r.rota, i]));       // 0..11 → soma 66
+const MG_ONLINE = { AA11: 2, BB21: 3 };
+const MG_META = CONFIG.missoesConfig.find((c) => c.mes === 11).metaPorRota;    // nunca "10" escrito aqui
+
+test('Estratégicos/Missões: meta sobe rota → supervisão → gerência → Band, e o realizado soma igual', () => {
+  const e = missoesEstrat(MG_DADOS(MG_ARQUIVO(MG_REAL, MG_ONLINE)), CONFIG, 11);
+  assert.equal(e.estado, 'ok');
+  assert.equal(e.rotas, 12);
+  // Total Band = metaPorRota × nº de rotas com missão (120 nesta fixture): a referência nunca é escrita na lógica
+  assert.equal(e.total.meta, MG_META * 12);
+  assert.equal(e.conferencia.esperado, MG_META * 12);
+  // "Traga De Volta" soma 1 por rota; a missão que não conta fica de fora (nem em AA11)
+  assert.equal(e.total.real, 66 + 12);
+  assert.equal(e.total.online, 2 + 3);
+  // cada gerência = soma das 2 supervisões dela; cada supervisão = soma das 2 rotas
+  assert.deepEqual(Object.keys(e.linhas).sort(), MG_GCS);
+  for (const gc of MG_GCS) {
+    const daGc = MG_ROTAS.filter((r) => r.gc === gc);
+    assert.equal(e.linhas[gc].meta, MG_META * daGc.length, gc + ': meta da gerência');
+    assert.equal(e.linhas[gc].real, daGc.reduce((s, r) => s + MG_REAL[r.rota] + 1, 0), gc + ': real da gerência');
+    assert.equal(e.linhas[gc].rotas, 4, gc + ': rotas da gerência');
+  }
+  // as três somas coincidem (é o que o painel confere; diferença seria aviso, nunca ajuste)
+  const c = e.conferencia;
+  assert.equal(c.ok, true);
+  assert.deepEqual([c.gerencias.meta, c.supervisoes.meta, c.rotas.meta, c.total.meta], Array(4).fill(MG_META * 12));
+  assert.deepEqual([c.gerencias.real, c.supervisoes.real, c.rotas.real], Array(3).fill(66 + 12));
+  assert.deepEqual([c.gerencias.online, c.supervisoes.online, c.rotas.online], Array(3).fill(5));
+  assert.equal(c.supervisoes.rotas, 12); // 6 supervisões, 2 rotas cada
+  assert.equal(new Set(MG_ROTAS.map((r) => r.sv)).size, 6);
+  assert.deepEqual(e.alertas, []);
+});
+
+test('Estratégicos/Missões: rota da API sem missão não soma meta; rota do arquivo fora da tabela vira alerta', () => {
+  // o arquivo só tem 10 das 12 rotas, e traz duas que não estão na tabela: uma sem canal e uma fora do cadastro
+  const parcial = Object.fromEntries(Object.entries(MG_REAL).slice(0, 10));
+  const arq = MG_ARQUIVO(Object.assign({}, parcial, { ZZ99: 7, SC01: 4 }));
+  const e = missoesEstrat(MG_DADOS(arq, 11, MG_ROTAS, [{ gc: 'Aa', rota: 'SC01' }]), CONFIG, 11);
+  assert.equal(e.rotas, 10);
+  assert.equal(e.total.meta, MG_META * 10);   // as 2 rotas sem missão NÃO somam a meta por rota
+  assert.equal(e.conferencia.ok, true);       // e as três somas continuam fechando
+  // nenhuma rota do arquivo é descartada em silêncio: as duas aparecem no alerta, com o código
+  const texto = e.alertas.join(' | ');
+  assert.match(texto, /ZZ99/);
+  assert.match(texto, /sem ger[êe]ncia no cadastro/i);
+  assert.match(texto, /SC01/);
+  assert.match(texto, /sem canal/i);
+  assert.deepEqual(e.foraDaTabela, ['ZZ99']);
+  assert.deepEqual(e.semCanal, ['SC01']);
+  // o volume dessas rotas não entrou: o Total Band continua sendo metaPorRota × rotas com missão NA tabela
+  assert.equal(e.total.real, parcial ? Object.values(parcial).reduce((s, v) => s + v, 0) + 10 : 0);
+});
+
+test('Estratégicos/Missões: outubro entra validado em 100% e não depende do arquivo das missões', () => {
+  for (const arq of [MG_ARQUIVO(MG_REAL), null]) {
+    const e = missoesEstrat(MG_DADOS(arq, 10), CONFIG, 10);
+    assert.equal(e.estado, 'validada', 'outubro é validada com e sem arquivo');
+    assert.deepEqual([e.total.meta, e.total.real, e.total.online], [null, null, null]); // sem meta exibida
+    assert.match(e.motivo, /validado em 100%/);
+  }
+  // o mês validado é o do motor, nunca uma lista escrita aqui
+  assert.deepEqual(M.REGRAS.missaoValidadaMeses.map((m) => missoesEstrat(MG_DADOS(null, m), CONFIG, m).estado),
+                   M.REGRAS.missaoValidadaMeses.map(() => 'validada'));
+});
+
+test('Estratégicos/Missões: mês sem missoesConfig fica "sem dados"; missoes.json de outro mês fica "indisponível"', () => {
+  // dezembro ainda não tem meta configurada: "sem dados" — não pontua, nunca 100% nem zero
+  const dez = missoesEstrat(MG_DADOS(MG_ARQUIVO(MG_REAL), 12), CONFIG, 12);
+  assert.equal(dez.estado, 'sem dados');
+  assert.deepEqual([dez.total.meta, dez.total.real], [null, null]);
+  // novembro com o arquivo de dezembro: nunca se usa dado de outro mês
+  const outroMes = missoesEstrat(MG_DADOS(Object.assign(MG_ARQUIVO(MG_REAL), { anomes: '202612' })), CONFIG, 11);
+  assert.equal(outroMes.estado, 'indisponivel');
+  assert.match(outroMes.motivo, /202612.*202611/);
+  assert.deepEqual([outroMes.total.meta, outroMes.total.real], [null, null]);
+  // arquivo sem anomes não pode ser atribuído a mês nenhum; arquivo ausente idem
+  const semAnomes = MG_ARQUIVO(MG_REAL); delete semAnomes.anomes;
+  assert.match(missoesEstrat(MG_DADOS(semAnomes), CONFIG, 11).motivo, /não diz de que mês é/);
+  assert.equal(missoesEstrat(MG_DADOS(null), CONFIG, 11).estado, 'indisponivel');
+  // arquivo do mês certo, mas sem nenhuma das missões que contam
+  const semMissao = { anomes: '202611', missoes: [{ codigo: '902', nome: 'Missão Que Não Conta', rotas: { AA11: 5 } }] };
+  assert.match(missoesEstrat(MG_DADOS(semMissao), CONFIG, 11).motivo, /não estão no arquivo/);
+});
+
+// ── a aba e o quadro da Band com o bloco Missões ──
+const ITENS_MG = ITENS_EST.concat([CHAVE_MISSOES]);
+/** Dados do Estratégicos (totais da API) + as rotas e o arquivo das missões da fixture acima. */
+const dadosEstMis = (arquivo, mes = 11) => {
+  const d = dadosEst();
+  return Object.assign({}, d, {
+    meta: Object.assign({}, d.meta, { mes, ano: 2026, acumulado: { meses: [10, 11], usados: [], faltando: [], previa: [] } }),
+    rotas: MG_ROTAS.map((r) => Object.assign({}, r, { gc: 'G9' })),   // todas na gerência que a API publica
+    missoes: { arquivo, caminho: 'missoes.json', erro: null },
+  });
+};
+
+test('Estratégicos: o bloco Missões vem das rotas, nunca dos totais da API, e fica fora do volume e do % Refri', () => {
+  const comArq = dadosEstMis(MG_ARQUIVO(MG_REAL, MG_ONLINE));
+  const comMis = montarEstrat(comArq, ITENS_MG, CONFIG);
+  const semMis = montarEstrat(comArq, ITENS_EST, CONFIG);
+  // nenhum número de volume, % Refri ou conciliação muda por causa do bloco novo
+  for (const k of ITENS_EST.concat([CHAVE_REFRI])) {
+    assert.deepEqual(comMis.total.v[k], semMis.total.v[k], k + ': o volume mudou com as Missões');
+  }
+  assert.deepEqual(comMis.conciliacao, semMis.conciliacao);
+  assert.equal(semMis.total.v[CHAVE_MISSOES], undefined, 'sem a chave nos itens, a aba não ganha o bloco');
+  // e o bloco traz a contagem somada das rotas (os totais da API não têm o pilar)
+  const mg = comMis.total.v[CHAVE_MISSOES];
+  assert.deepEqual([mg.meta, mg.real, mg.online, mg.rotas], [MG_META * 12, 66 + 12, 5, 12]);
+  assert.equal(mg.temMdia, false, 'Missões não tem meta dia: a coluna sai da tela');
+  assert.equal(mg.estado, 'ok');
+  assert.equal(comMis.missoes.conferencia.ok, true);
+  // a linha da gerência recebe o bloco dela; gerência sem rota com missão fica com 0 rotas (célula "–" na tela)
+  assert.equal(comMis.linhas.find((l) => l.gc === 'G9').v[CHAVE_MISSOES].rotas, 12);
+  assert.equal(comMis.linhas.find((l) => l.gc === 'Zz').v[CHAVE_MISSOES].rotas, 0);
+});
+
+test('pontos da Band: Missões entra como pilar — o máximo é nº de pilares × a maior faixa, calculado', () => {
+  const q = pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL, MG_ONLINE)), ITENS_MG, CONFIG);
+  const maior = Math.max.apply(null, M.REGRAS.faixas.map((f) => f.pontos));
+  assert.equal(q.maxPilar, maior);
+  assert.equal(q.maximo, ITENS_MG.length * maior);               // 5 pilares × a maior faixa
+  assert.equal(q.maximo, pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL)), ITENS_EST, CONFIG).maximo + maior);
+  const nov = q.meses.find((m) => m.corrente);
+  const mg = nov.pilares[nov.pilares.length - 1];
+  assert.equal(mg.chave, CHAVE_MISSOES);
+  // os pontos são os do motor para o mesmo par (total, meta): nenhuma faixa nova no caminho
+  assert.equal(mg.pontos, M.faixaPontos(66 + 12 + 5, MG_META * 12));
+  assert.equal(mg.pctTexto, M.fmtPct(((66 + 12 + 5) / (MG_META * 12)) * 100));
+});
+
+test('pontos da Band: outubro soma a Missões validada em 100%, pela faixa do motor e sem meta', () => {
+  const out = pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL), 10), ITENS_MG, CONFIG);
+  const mes = out.meses.find((m) => m.mes === 10);
+  const mg = mes.pilares[mes.pilares.length - 1];
+  assert.equal(mg.validada, true);
+  assert.equal(mg.pontos, M.faixaPontos(M.REGRAS.missaoValidadaPct, 100)); // a faixa de 100%, lida do motor
+  assert.equal(mg.pctTexto, M.fmtPct(M.REGRAS.missaoValidadaPct));
+  assert.deepEqual([mg.meta, mg.real], [null, null]);            // validada não mostra meta nem real
+  assert.equal(mg.semMeta, false, 'a validada pontua: não deixa o mês incompleto');
+  assert.equal(mes.incompleto, false);
+  // e o mês vale exatamente a soma dos outros pilares + a faixa de 100%
+  const semMg = pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL), 10), ITENS_EST, CONFIG).meses.find((m) => m.mes === 10);
+  assert.equal(mes.pontos, semMg.pontos + M.faixaPontos(M.REGRAS.missaoValidadaPct, 100));
+});
+
+test('pontos da Band: Missões indisponível ou sem meta vira "–" e deixa o mês incompleto, nunca zero', () => {
+  // (a) arquivo de outro mês
+  const outro = Object.assign(MG_ARQUIVO(MG_REAL), { anomes: '202612' });
+  const q = pontosBand(dadosEstMis(outro), ITENS_MG, CONFIG);
+  const nov = q.meses.find((m) => m.corrente);
+  const mg = nov.pilares[nov.pilares.length - 1];
+  assert.deepEqual([mg.pontos, mg.pct, mg.pctTexto, mg.semMeta, mg.estado], [null, null, '-', true, 'indisponivel']);
+  assert.equal(nov.incompleto, true);
+  assert.match(nov.motivo, /202612/);                       // o motivo é o do bloco, não "pilar sem meta"
+  assert.doesNotMatch(nov.motivo, /pilar sem meta/);
+  assert.equal(q.acumulado.incompleto, true);
+  // o mês soma só os pilares que pontuaram: o indisponível NÃO vira zero somado
+  const semMg = pontosBand(dadosEstMis(outro), ITENS_EST, CONFIG).meses.find((m) => m.corrente);
+  assert.equal(nov.pontos, semMg.pontos);
+  // (b) mês sem meta configurada (dezembro): "sem dados", mesmo tratamento
+  const dez = pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL), 12), ITENS_MG, CONFIG).meses.find((m) => m.mes === 12);
+  const mgDez = dez.pilares[dez.pilares.length - 1];
+  assert.deepEqual([mgDez.pontos, mgDez.estado], [null, 'sem dados']);
+  assert.equal(dez.incompleto, true);
+});
+
+test('Estratégicos/Missões na tela: colunas sem M. dia, números inteiros e o estado por extenso', () => {
+  const fs = require('fs'), path = require('path');
+  const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../../frontend/desafio-q4.html'), 'utf8');
+  for (const par of [['template', tpl], ['HTML gerado', html]]) {
+    const onde = par[0], t = par[1];
+    // a aba inclui o pilar de missão e pede a chave do bloco ao adaptador (nenhum agrupador inventado)
+    assert.match(t, /p\.tipo==='volume'\|\|p\.tipo==='missao'/, onde);
+    assert.match(t, /chave: p\.tipo==='missao' \? CHAVE_MISSOES : fonteDe\(p\.nome\)/, onde);
+    assert.match(t, /return ordemEstrat\(out\);/, 'Missões por último, como nas abas Rota e Supervisão: ' + onde);
+    // Missões não tem M. dia: a coluna sai da tela, como no resto do painel
+    assert.match(t, /const colsEst = \(b\)=> b\.mis \? COLS_EST\.filter\(l=>l!=='M\. dia'\) : COLS_EST;/, onde);
+    // contagem é inteiro, sem casa decimal, e o % continua o truncado do motor
+    assert.match(t, /const n = b\.mis \? numI : numF, sg = b\.mis \? sgnI : sgn/, onde);
+    assert.match(t, /const numI = \(n\)=> n===null \|\| n===undefined \? '–' : Math\.round\(n\)\.toLocaleString\('pt-BR'\)/, onde);
+    // estado sempre por extenso (nunca só cor nem célula vazia sem explicação), e o 100% vem da regra do motor
+    assert.match(t, /'sem dados':'sem dados', indisponivel:'indisponível'/, onde);
+    assert.match(t, /validada \$\{M\.fmtPct\(R\.missaoValidadaPct\)\} \(sem meta\)/, onde);
+    // nenhuma meta de missão escrita na tela: ela vem do bloco do adaptador
+    assert.doesNotMatch(t.slice(t.indexOf('function renderEstrat('), t.indexOf('function renderPontosBand(')),
+                        /\b10\b\s*(por rota|\*)/, 'meta de missão escrita na tela: ' + onde);
+  }
+  // a lista por pilar do quadro da Band cabe em duas colunas (5 pilares em 3 linhas: a aba não pode rolar)
+  assert.match(tpl, /\.etppl\{display:grid;grid-template-columns:repeat\(2,minmax\(0,300px\)\);column-gap:22px\}/);
+});
+
+test('consulta do fechamento: a visão Estratégicos leva Missões, com as mesmas regras do mês', () => {
+  const fs = require('fs'), path = require('path');
+  const adp = fs.readFileSync(path.join(__dirname, '../src/adapter.js'), 'utf8');
+  // a visão inclui o pilar de missão, com a chave do bloco, e na ordem da aba
+  assert.match(adp, /ordemEstrat\(pilaresDaConsulta\(cfg, d\.meta\.mes\)\)/);
+  assert.match(adp, /p\.tipo === 'missao' \? CHAVE_MISSOES : cfg\.fonteDoPilar\[p\.nome\]/);
+  // na planilha, Missões é inteiro (contagem) e o volume continua com 1 casa
+  assert.match(adp, /const t = i\.missao \? 'inteiro' : 'volume';/);
+});
+
+test('Rota e SV: pontos, gatilhos e ranking idênticos antes e depois do bloco Missões dos Estratégicos', () => {
+  // a mesma entrada do motor, montada com os mesmos dados: o bloco da aba não encosta em montarEntrada
+  const d = dadosEstMis(MG_ARQUIVO(MG_REAL, MG_ONLINE));
+  const antes = M.calcular(montarEntrada(d, CONFIG, [], []).entrada);
+  montarEstrat(d, ITENS_MG, CONFIG);           // montar a aba não muda nada do que o motor vê
+  const depois = M.calcular(montarEntrada(d, CONFIG, [], []).entrada);
+  const resumo = (res) => res.pessoas.map((p) => [p.id, p.cargo, p.pontosPilares, p.pontosMes, p.pontosAcumulados,
+    p.volume.pct, p.gatilhoPontos.atingido, p.elegivel, p.posicao, p.status]);
+  assert.deepEqual(resumo(depois), resumo(antes));
+  assert.ok(resumo(antes).length > 0, 'a fixture tem gente para comparar');
+});
