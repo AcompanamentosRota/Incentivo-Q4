@@ -1,4 +1,13 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.3 (30/11/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.4 (30/11/2026)
+
+**v4.4:** **correção do código do produto da troca de novembro** nas Missões Guiadas (informada pela IM em
+30/11/2026; seção 4). Na troca por falta na empresa da v4.2, o produto que entrou no lugar do 2167 é o **2894**
+(DV NEC MANGA LT 290ML), e não o 2897, que foi **lançado errado** na base de elegíveis. A exportação do SAC
+(Planificador das Missões de novembro) usa o 2894 nos mesmos 70 clientes e o 2897 não tem cobertura nenhuma no mês.
+**A regra da v4.2 não muda:** o 2167 continua fora e o realizado dele continua não sendo preservado — muda só o
+código que entrou. Corrigido na base do mês (`backend/dados/missoes/202611.csv`, 70 linhas, mesmos 3.963 pares e os
+mesmos 47 produtos); nada no código muda e o `missoes.json` é regravado pela rodada seguinte do gerador. Nenhuma
+outra regra muda: faixas, pilares, meta de 10 por rota, gatilhos, confrontos e ranking continuam como estão.
 
 **v4.3:** os **Estratégicos passam a acompanhar o pilar Missões Guiadas** (decisão informada pela IM em
 30/11/2026; seções 1, 4 e 8). Os Estratégicos são medidos nos pilares da SV Mista, e Missões Guiadas é um deles:
@@ -13,8 +22,9 @@ exatamente como estão.
 **v4.2:** entra a **troca de produto por falta na empresa** nas Missões Guiadas (decisão informada pela Karen em
 25/11/2026; seção 4) e a regra de **contagem por par distinto cliente + produto**. Quando um produto sai dos
 pilares das missões por falta no estoque, o código sai da base de elegíveis e **o realizado dele não é
-preservado**. Caso de referência: em novembro/26 o 2167 saiu e o 2897 entrou. A base de novembro foi substituída
-na mesma data (3.963 pares, 47 produtos). Nenhuma outra regra muda: faixas, pilares, meta de 10 por rota,
+preservado**. Caso de referência: em novembro/26 o 2167 saiu e o 2894 entrou (o 2897, registrado na v4.2, foi
+um lançamento errado na base, corrigido na v4.4). A base de novembro foi substituída na mesma data (3.963
+pares, 47 produtos). Nenhuma outra regra muda: faixas, pilares, meta de 10 por rota,
 gatilhos, confrontos e ranking continuam como estão, e a fonte do realizado segue sendo o cruzamento da v4.1.
 
 **v4.1:** o realizado das **Missões Guiadas** passa a sair do **cruzamento entre a base de clientes elegíveis e a
@@ -215,7 +225,9 @@ contam de novo**.
   Guiadas por falta no estoque da empresa, o código sai da base e **o realizado dele não é preservado**: a missão
   passa a valer só pelo produto que entrou, contado do zero. O critério é que a base reconcilie integralmente com a
   cobertura do SAC; valor que não possa ser reproduzido a partir dela não entra. Caso de referência: em novembro/26
-  o 2167 saiu e o 2897 entrou, mesma lista de 70 clientes, e os 6 realizados e 1 online do 2167 foram descartados.
+  o 2167 saiu e o **2894** entrou, mesma lista de 70 clientes, e os 6 realizados e 1 online do 2167 foram
+  descartados. O código **2897**, registrado aqui até a v4.3, foi um lançamento errado na base: a correção para o
+  2894 é da v4.4 (informada pela IM em 30/11/2026) e **não muda a regra** — muda só o código que entrou.
 - **Contagem.** Real e Online das missões são contados por **par distinto cliente + produto**: a base de origem
   pode trazer o mesmo par em mais de um bloco.
 - **Nos Estratégicos (decisão informada pela IM em 30/11/2026).** O mesmo pilar é acompanhado por **gerência** e no

@@ -133,7 +133,7 @@ não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Gui
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 207 testes (52 do motor, 155 do adaptador); precisa de Node 18+
+# testes do painel — 218 testes (52 do motor, 166 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
@@ -204,7 +204,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.3, 30/11/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.4, 30/11/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -237,9 +237,12 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   quando um produto sai dos pilares das missões por falta no estoque da empresa, o código sai da base de elegíveis
   e **o realizado dele não é preservado** — a missão passa a valer só pelo produto que entrou, contado do zero. O
   critério é que a base reconcilie integralmente com a cobertura do SAC: valor que não se reproduza a partir dela
-  não entra. Caso de referência: em novembro/26 o **2167 saiu e o 2897 entrou**, com a mesma lista de 70 clientes,
-  e os 6 realizados e 1 online do 2167 foram descartados. Trocar o CSV **basta**: o gerador não guarda realizado
-  nenhum e o número se recompõe na rodada seguinte. Enquanto a comparação com o `AM_FAT_BND_GM_PROGRESSO_TAREFA`
+  não entra. Caso de referência: em novembro/26 o **2167 saiu e o 2894 entrou** (DV NEC MANGA LT 290ML), com a
+  mesma lista de 70 clientes, e os 6 realizados e 1 online do 2167 foram descartados. O **2897**, que constava
+  aqui e no documento de regras até a v4.3, foi um lançamento errado na base: a correção para o 2894 é a etapa 32
+  (documento de regras v4.4, informada pela IM em 30/11/2026) e **não muda a regra**, só o código que entrou.
+  Trocar o CSV **basta**: o gerador não guarda realizado nenhum e o número se recompõe na rodada seguinte.
+  Enquanto a comparação com o `AM_FAT_BND_GM_PROGRESSO_TAREFA`
   (`missoes.COMPARAR_COM_PROGRESSO_TAREFA`) estiver ligada, uma troca de produto **faz a fonte antiga divergir**,
   porque ela apura pela lista de produtos velha: é aviso esperado, não erro, e não se mexe no limiar nem na base
   para fazer as duas baterem. **Contagem:** Real e Online saem de **par distinto cliente + produto** — a base de
@@ -719,7 +722,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 207 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 218 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 237 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
