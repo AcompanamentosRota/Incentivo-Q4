@@ -4,6 +4,15 @@ const M = require('../src/motor.js');
 const { CONFIG, montarEntrada, dadosDaApi, carregarDados, normalizarAjustes, normalizarConfrontos, aplicarAjustes,
         carregarAjustes, urlPublicacao, montarEstrat, CHAVE_REFRI, aplicarCanalSV } = require('../src/adapter.js');
 
+// Mês só com os pilares 1 a 3, para testar o mês "ainda não configurado". Desde 03/12/2026 os três meses do Q4 têm os
+// 5 pilares no CONFIG (dezembro entrou na etapa 35), então o mês incompleto é sempre SINTÉTICO: antes os testes usavam
+// o dezembro do CONFIG real como cobaia.
+const cfgSemCoringas = (meses, canais = ['Mista', 'Segmentada']) => {
+  const cfg = JSON.parse(JSON.stringify(CONFIG));
+  for (const c of cfg.pilaresConfig) if (meses.includes(c.mes) && canais.includes(c.canal)) c.pilares = c.pilares.slice(0, 3);
+  return cfg;
+};
+
 // ── fixtures: base embutida (só o canal importa) e uma API com uma gerência ──
 const BASE = {
   meta: { mes: 10, ano: 2026, corte: '25/10/2026 10:29', corteSeg: '25/10/2026 13:11', fonte: 'SAP Analytics Cloud',
@@ -56,9 +65,11 @@ test('API fora do Q4: null; mês do Q4 sem pilares configurados: dados com aviso
   const set = { ...INDEX, mes_referencia: { anomes: '202609', rotulo: 'Setembro/26', fechamento: false } };
   assert.equal(dadosDaApi(set, GERENCIAS, BASE, CONFIG), null);
   const dez = { ...INDEX, mes_referencia: { anomes: '202612', rotulo: 'Dezembro/26', fechamento: false } };
-  const d = dadosDaApi(dez, GERENCIAS, BASE, CONFIG);
+  const d = dadosDaApi(dez, GERENCIAS, BASE, cfgSemCoringas([12])); // mês sintético, só com os pilares 1 a 3
   assert.equal(d.meta.mes, 12);
   assert.equal(d.meta.semCalculo, 'Pilares de dezembro ainda não configurados');
+  // CONFIG real: desde 03/12/2026 dezembro tem os 5 pilares e volta a calcular (etapa 35)
+  assert.equal(dadosDaApi(dez, GERENCIAS, BASE, CONFIG).meta.semCalculo, null);
 });
 
 test('produto que a API ainda não traz: valores vazios e aviso, sem inventar número', () => {
@@ -421,7 +432,7 @@ async function comApi(arquivos, fn, falhar = []) {
 }
 const API_NOV = { 'index.json': INDEX_NOV, 'gerencias/NV.json': GER_NOV, 'fechado/202610.json': FECHADO_OUT };
 const API_NOV_MIS = { ...API_NOV, 'missoes.json': MISSOES_NOV }; // a mesma API, agora com o arquivo das missões
-// dezembro: desde 04/11/2026 é o único mês do Q4 sem os 5 pilares no CONFIG (coringas 4 e 5 a decidir)
+// dezembro: desde 03/12/2026 tem os 5 pilares no CONFIG, como outubro e novembro (etapa 35)
 const API_DEZ = { ...API_NOV, 'index.json': { ...INDEX_NOV, atualizado_em: '2026-12-02T10:00:00',
   mes_referencia: { anomes: '202612', rotulo: 'Dezembro/26', fechamento: false } } };
 const calcularNov = async (cfg, arquivos = API_NOV, confrontos, falhar) => comApi(arquivos, async () => {
@@ -478,7 +489,7 @@ test('virada: mês sem pilares configurados mostra o aviso e não calcula nada (
   const { d, res } = await comApi(API_DEZ, async () => {
     const orig = globalThis.fetch;
     globalThis.fetch = async (url) => { lidos.push(url); return orig(url); };
-    const d = await carregarDados(BASE_V, CONFIG);       // CONFIG real: dezembro ainda sem os coringas 4 e 5
+    const d = await carregarDados(BASE_V, cfgSemCoringas([12])); // mês sintético, só com os pilares 1 a 3
     return { d, res: d.meta.semCalculo ? null : 'calculou' };
   });
   assert.equal(d.meta.semCalculo, 'Pilares de dezembro ainda não configurados');
@@ -574,20 +585,21 @@ test('virada: API indisponível usa a base embutida só no mês dela, com o rót
 
 test('virada: pilares coringa do admin valem para o mês de referência e nunca completam mês sem os 5 pilares', () => {
   const aj = normalizarAjustes({ pilares: { Mista: ['Volume Sucos', 'Volume Powerade'] } });
-  const cfg = JSON.parse(JSON.stringify(CONFIG));
+  const cfg = cfgSemCoringas([12]); // mês sintético, só com os pilares 1 a 3
   const mista = (c, mes) => c.pilaresConfig.find((x) => x.mes === mes && x.canal === 'Mista').pilares;
   const vazio = JSON.parse(JSON.stringify(CONFIG));
   mista(vazio, 12).length = 0; // mês sem nenhum pilar
   const antes = JSON.parse(JSON.stringify(cfg.pilaresConfig));
-  aplicarCoringas(aj, cfg, 12);   // dezembro só com os pilares 1 a 3 no CONFIG: o admin não completa
+  aplicarCoringas(aj, cfg, 12);   // mês só com os pilares 1 a 3: o admin não completa
   aplicarCoringas(aj, vazio, 12); // mês sem nenhum pilar: idem
   assert.deepEqual(cfg.pilaresConfig, antes);
   assert.deepEqual(mista(cfg, 12).map((p) => p.nome), ['Volume Sabores', 'Volume Retornáveis', 'Missões Guiadas']);
   assert.deepEqual(mista(vazio, 12), []);
-  // mês com os 5 pilares (outubro e, desde 04/11/2026, novembro): o admin troca os coringas 4 e 5 do mês de referência
-  for (const mes of [10, 11]) {
-    aplicarCoringas(normalizarAjustes({ pilares: { Mista: ['Volume Refri Single', 'Volume Sucos'] } }), cfg, mes);
-    assert.deepEqual(mista(cfg, mes).map((p) => p.nome), ['Volume Sabores', 'Volume Retornáveis', 'Missões Guiadas', 'Volume Refri Single', 'Volume Sucos'], String(mes));
+  // mês com os 5 pilares (os três do Q4 desde 03/12/2026): o admin troca os coringas 4 e 5 do mês de referência
+  for (const mes of [10, 11, 12]) {
+    const c = JSON.parse(JSON.stringify(CONFIG));
+    aplicarCoringas(normalizarAjustes({ pilares: { Mista: ['Volume Refri Single', 'Volume Sucos'] } }), c, mes);
+    assert.deepEqual(mista(c, mes).map((p) => p.nome), ['Volume Sabores', 'Volume Retornáveis', 'Missões Guiadas', 'Volume Refri Single', 'Volume Sucos'], String(mes));
   }
 });
 
@@ -688,12 +700,6 @@ const cfgComCoringas = (meses, canais = ['Mista', 'Segmentada']) => {
     c.pilares = c.pilares.slice(0, 3).concat(CORINGAS_TESTE[c.canal].map((nome) => ({ nome, tipo: 'volume' })));
   return cfg;
 };
-// Mês só com os pilares 1 a 3, como dezembro no CONFIG (coringas 4 e 5 a decidir)
-const cfgSemCoringas = (meses, canais = ['Mista', 'Segmentada']) => {
-  const cfg = JSON.parse(JSON.stringify(CONFIG));
-  for (const c of cfg.pilaresConfig) if (meses.includes(c.mes) && canais.includes(c.canal)) c.pilares = c.pilares.slice(0, 3);
-  return cfg;
-};
 /** A API das rotas Px de novembro, com o arquivo das missões publicado. */
 const apiMissoesPx = (missoes = MISSOES_PX) => ({ ...apiPx(...NOV_PX, [OUT_PX]), 'missoes.json': missoes });
 const calcularPx = (cfg, arquivos) => comApi(arquivos, async () => {
@@ -703,7 +709,7 @@ const calcularPx = (cfg, arquivos) => comApi(arquivos, async () => {
 const pts = (p) => p.pilares.map((x) => [x.nome, x.pontos]);
 const nomes = (cfg, mes, canal) => pilaresDefinidos(cfg, mes, canal).map((p) => [p.nome, p.tipo]);
 
-test('pilares de novembro: o CONFIG traz os 5 pilares, com os coringas 4 e 5 iguais aos de outubro (04/11/2026)', () => {
+test('pilares do Q4: os três meses trazem os 5 pilares, com os coringas 4 e 5 iguais aos de outubro (nov 04/11, dez 03/12/2026)', () => {
   const mista = [['Volume Sabores', 'volume'], ['Volume Retornáveis', 'volume'], ['Missões Guiadas', 'missao'],
                  ['Volume Sucos', 'volume'], ['Volume Powerade', 'volume']];
   const seg = [['Volume Sabores', 'volume'], ['Volume Refri Single', 'volume'], ['Volume Powerade', 'volume'], // "Volume Individuais" = Refri Single
@@ -714,9 +720,14 @@ test('pilares de novembro: o CONFIG traz os 5 pilares, com os coringas 4 e 5 igu
   assert.deepEqual([nomes(CONFIG, 11, 'Mista').slice(3), nomes(CONFIG, 11, 'Segmentada').slice(3)],
                    [[['Volume Sucos', 'volume'], ['Volume Powerade', 'volume']], [['Volume Sucos', 'volume'], ['Missões Guiadas', 'missao']]]);
   assert.equal(mesConfigurado(CONFIG, 11), true);
-  // dezembro continua só com os pilares 1 a 3: coringas 4 e 5 ainda a decidir
-  assert.deepEqual([nomes(CONFIG, 12, 'Mista'), nomes(CONFIG, 12, 'Segmentada')], [mista.slice(0, 3), seg.slice(0, 3)]);
-  assert.deepEqual([pilaresDoMes(CONFIG, 12, 'Mista'), pilaresDoMes(CONFIG, 12, 'Segmentada'), mesConfigurado(CONFIG, 12)], [null, null, false]);
+  // dezembro: coringas 4 e 5 iguais aos de novembro (informado pela Karen em 03/12/2026, etapa 35)
+  assert.deepEqual([nomes(CONFIG, 12, 'Mista'), nomes(CONFIG, 12, 'Segmentada')], [mista, seg]);
+  assert.deepEqual([pilaresDoMes(CONFIG, 12, 'Mista').map((p) => p.nome), pilaresDoMes(CONFIG, 12, 'Segmentada').map((p) => p.nome)],
+                   [mista.map((p) => p[0]), seg.map((p) => p[0])]);
+  assert.equal(mesConfigurado(CONFIG, 12), true);
+  // a ORDEM é a da tela: os três meses do Q4 declaram os pilares na mesma sequência em cada canal
+  for (const canal of ['Mista', 'Segmentada'])
+    assert.deepEqual(nomes(CONFIG, 12, canal), nomes(CONFIG, 11, canal), canal);
   assert.equal(PILARES_NO_MES, 5);
   assert.equal(CONFIG.fonteDoPilar['Missões Guiadas'], undefined); // sem fonte ainda: nunca assume 100%
   // todo pilar de volume de novembro e dezembro lê um agrupador fixo da API (nenhum agrupador extra é necessário)
@@ -756,7 +767,7 @@ test('pilares de novembro: com os 5 pilares do CONFIG (coringas de outubro), cal
 
 test('pilares de novembro: mês sem os 5 pilares mostra o aviso e não calcula (dezembro e um canal só completo)', async () => {
   for (const [cfg, api, aviso] of [
-    [CONFIG, apiPx('202612', 'Dezembro/26', [OUT_PX, NOV_PX]), 'Pilares de dezembro ainda não configurados'],
+    [cfgSemCoringas([12]), apiPx('202612', 'Dezembro/26', [OUT_PX, NOV_PX]), 'Pilares de dezembro ainda não configurados'],
     [cfgSemCoringas([11]), apiPx(...NOV_PX, [OUT_PX]), 'Pilares de novembro ainda não configurados'],
     [cfgSemCoringas([11], ['Segmentada']), apiPx(...NOV_PX, [OUT_PX]), 'Pilares de novembro ainda não configurados'],
   ]) {
@@ -870,8 +881,36 @@ test('coringas de novembro: acumulado do SV = outubro fechado (Missões validada
   assert.deepEqual([sv1.volume.atingido, sv1.gatilhoPontos.atingido, sv1.elegivel, sv1.posicao, sv1.status], [true, false, false, null, '-']);
 });
 
-test('coringas de novembro: dezembro continua "ainda não configurado" e não pontua', async () => {
+// ── etapa 35 (03/12/2026): dezembro ganhou os coringas 4 e 5 (iguais aos de novembro) e volta a calcular ──
+test('coringas de dezembro: o aviso "ainda não configurados" sai e dezembro calcula pontos e ranking, com teto de 20', async () => {
   const { d, res } = await calcularNb(CONFIG, apiNb('202612', 'Dezembro/26', FECH_NB));
+  assert.deepEqual([d.meta.mes, d.meta.semCalculo], [12, null]);
+  assert.doesNotMatch(d.meta.aviso || '', /Pilares de dezembro/); // o aviso de mês não configurado saiu
+  // os mesmos 5 pilares de novembro, na mesma ordem, nos dois canais
+  const b1 = pessoaDe(res, 'B1'), b2 = pessoaDe(res, 'B2'), b3 = pessoaDe(res, 'B3');
+  assert.deepEqual(pts(b1), [['Volume Sabores', 5], ['Volume Retornáveis', 5], ['Missões Guiadas', 0], ['Volume Sucos', 5], ['Volume Powerade', 5]]);
+  assert.deepEqual(pts(b3), [['Volume Sabores', 5], ['Volume Refri Single', 5], ['Volume Powerade', 5], ['Volume Sucos', 5], ['Missões Guiadas', 0]]);
+  // 4 pilares de volume em 105% (5 cada) + Missões Guiadas sem meta de dezembro (0): teto do mês = 20, nunca 25
+  assert.deepEqual([b1.pontosMes, b2.pontosMes, b3.pontosMes], [20, 20, 20]);
+  // ranking da Mista: empate em 20 pontos, desempate pelo maior % de Refrigerantes (98% × 96%)
+  assert.deepEqual([b1.posicao, b1.elegivel, b1.volume.pctTexto], [1, true, '98,0%']);
+  assert.deepEqual([b2.posicao, b2.elegivel, b2.volume.pctTexto], [2, true, '96,0%']);
+  assert.deepEqual([b3.posicao, b3.elegivel, b3.status], [null, false, '-']); // 94% não bate o gatilho de volume
+  assert.deepEqual(res.ranking['RT|Mista'].premiados, ['B1', 'B2']);
+  assert.deepEqual(M.conferir(res), []);
+});
+
+test('coringas de dezembro: Missões Guiadas fica "sem dados" (sem meta do mês) e nunca vira 100% nem zera o mês', async () => {
+  const { res } = await calcularNb(CONFIG, apiNb('202612', 'Dezembro/26', FECH_NB));
+  const mg = pessoaDe(res, 'B1').pilares.find((p) => p.nome === 'Missões Guiadas');
+  // "sem dados": meta e real nulos, pct nulo, 0 ponto e NÃO validada — nunca 100% (como em outubro) nem 0%
+  assert.deepEqual([mg.meta, mg.real, mg.pct, mg.pctTexto, mg.pontos, mg.validada], [null, null, null, '-', 0, false]);
+  assert.deepEqual(mg.alertas, ['META_AUSENTE', 'REAL_AUSENTE']);
+  assert.equal(pessoaDe(res, 'B1').pontosMes, 20);              // e o mês não vira zero por causa dele
+});
+
+test('coringas de dezembro: mês sem os 5 pilares continua sem calcular (vale para qualquer mês, não só dezembro)', async () => {
+  const { d, res } = await calcularNb(cfgSemCoringas([12]), apiNb('202612', 'Dezembro/26', FECH_NB));
   assert.deepEqual([d.meta.mes, d.meta.semCalculo, res], [12, 'Pilares de dezembro ainda não configurados', null]);
 });
 
@@ -2048,9 +2087,14 @@ test('admin resumo: pilares do mês — 5 pilares nos dois canais e a fonte das 
   // novembro tem meta por rota desde 10/11/2026 (missoesConfig): o pilar exige meta e tem fonte
   const nov = A15.estadoPilaresMes(C, 11, [10]);
   assert.deepEqual([nov.ok, nov.configurado, nov.exigeMeta, nov.missaoSemFonte], [true, true, true, false]);
+  // dezembro tem os 5 pilares desde 03/12/2026 (etapa 35), mas segue SEM meta de missões: configurado e `ok` false
   const dez = A15.estadoPilaresMes(C, 12, [10]);
-  assert.equal(dez.configurado, false);
-  assert.deepEqual(dez.canais.map((c) => [c.canal, c.n, c.ok]), [['Mista', 3, false], ['Segmentada', 3, false]]);
+  assert.deepEqual([dez.configurado, dez.exigeMeta, dez.missaoSemFonte, dez.ok], [true, true, true, false]);
+  assert.deepEqual(dez.canais.map((c) => [c.canal, c.n, c.ok]), [['Mista', 5, true], ['Segmentada', 5, true]]);
+  // mês sintético só com os pilares 1 a 3: continua "não configurado"
+  const incompleto = A15.estadoPilaresMes(cfgSemCoringas([12]), 12, [10]);
+  assert.equal(incompleto.configurado, false);
+  assert.deepEqual(incompleto.canais.map((c) => [c.canal, c.n, c.ok]), [['Mista', 3, false], ['Segmentada', 3, false]]);
   // mês sem meta configurada (como dezembro): o pilar volta a ficar "sem dados" — nunca se assume 100%
   const semMeta = Object.assign({}, C, { missoesConfig: [] });
   const novSemMeta = A15.estadoPilaresMes(semMeta, 11, [10]);
@@ -2116,10 +2160,9 @@ test('admin confrontos: estado do mês (fechado, em andamento, futuro) e quando 
   assert.deepEqual(e(10, 11, false), ['fechado', 'Fechado', false, 'fechado']);
   assert.deepEqual(e(11, 11, false), ['andamento', 'Em andamento', true, null]);
   assert.deepEqual(e(11, 11, true), ['fechado', 'Fechado', false, 'fechado']);         // período de fechamento da API
-  assert.deepEqual(e(12, 11, false), ['futuro', 'Futuro', false, 'sem-pilares']);      // dezembro sem os 5 pilares: bloqueado
-  const comDez = Object.assign({}, C, { pilaresConfig: C.pilaresConfig.map((x) => x.mes !== 12 ? x
-    : Object.assign({}, x, { pilares: x.pilares.concat([{ nome: 'Volume Sucos', tipo: 'volume' }, { nome: 'Volume Teste', tipo: 'volume' }]) })) });
-  assert.deepEqual(A15.estadoMesConfrontos(12, 11, false, comDez).editavel, true);       // futuro com os 5 pilares: abre
+  assert.deepEqual(e(12, 11, false), ['futuro', 'Futuro', true, null]);                // dezembro com os 5 pilares (03/12/2026): abre
+  const semDez = A15.estadoMesConfrontos(12, 11, false, cfgSemCoringas([12]));          // mês futuro sem os 5 pilares: bloqueado
+  assert.deepEqual([semDez.estado, semDez.rotulo, semDez.editavel, semDez.bloqueio], ['futuro', 'Futuro', false, 'sem-pilares']);
   const lista = [{ mes: 10, id: 'a' }, { mes: 11, id: 'b' }, { mes: 11, id: 'c' }];
   assert.deepEqual(A15.confrontosDoMes(lista, 11).map((c) => c.id), ['b', 'c']);
   assert.deepEqual(A15.confrontosDoMes(null, 11), []);
@@ -2172,9 +2215,14 @@ test('admin pilares do mês: etiqueta Fixo, Coringa ou "Validada em 100%"; mês 
   // mês sem meta configurada: o pilar fica "sem dados"
   const semMeta = A15.pilaresDoTopico(Object.assign({}, C, { missoesConfig: [] }), 11, 'Mista', [10]);
   assert.equal(semMeta.find((l) => l.nome === 'Missões Guiadas').semFonte, true);
+  // dezembro tem os 5 pilares desde 03/12/2026: os coringas 4 e 5 têm nome, e Missões Guiadas fica "sem dados"
   const dez = A15.pilaresDoTopico(C, 12, 'Mista', [10]);
-  assert.deepEqual(dez.map((l) => l.nome === null), [false, false, false, true, true]);
+  assert.deepEqual(dez.map((l) => l.nome === null), [false, false, false, false, false]);
   assert.deepEqual(dez.slice(3).map((l) => l.etiqueta), ['Coringa', 'Coringa']);
+  assert.equal(dez.find((l) => l.nome === 'Missões Guiadas').semFonte, true);
+  // mês sintético só com os pilares 1 a 3: os coringas 4 e 5 aparecem vazios, com a etiqueta Coringa
+  const incompletoDez = A15.pilaresDoTopico(cfgSemCoringas([12]), 12, 'Mista', [10]);
+  assert.deepEqual(incompletoDez.map((l) => l.nome === null), [false, false, false, true, true]);
 });
 
 test('admin: o template usa as funções do adaptador e mantém os ids dos botões; número de regra nunca fixo', () => {

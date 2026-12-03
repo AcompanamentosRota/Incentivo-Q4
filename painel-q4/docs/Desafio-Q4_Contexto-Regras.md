@@ -1,4 +1,14 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.4 (30/11/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.5 (03/12/2026)
+
+**v4.5:** **os coringas 4 e 5 de dezembro são os mesmos de novembro** (decisão informada pela Karen em 03/12/2026;
+seção 1). Com isso os **três meses do Q4 têm os mesmos 5 pilares em cada canal**, na mesma ordem, e dezembro volta a
+calcular pontos e ranking — a API virou para dezembro em 03/12/2026 e o mês estava mostrando "Pilares de dezembro
+ainda não configurados" para todo o time de vendas. A **pendência 4 está resolvida**. A fonte das **Missões Guiadas de
+dezembro continua em aberto** (pendência 5) e o pilar segue "sem dados": a base do mês tem **quatro** missões, a meta
+por rota não foi decidida e uma delas ("Digital · pedido no BandToGo") é medida pela **origem do pedido**, não por
+cobertura de produto por cliente, e o cruzamento de hoje não a apura (seção 4). Enquanto isso o teto do mês é o dos
+**4 pilares de volume (20 pontos)**, nunca 100% assumido. Nenhuma outra regra muda: faixas, gatilhos, confrontos,
+ranking e os meses de outubro e novembro continuam exatamente como estão.
 
 **v4.4:** **correção do código do produto da troca de novembro** nas Missões Guiadas (informada pela IM em
 30/11/2026; seção 4). Na troca por falta na empresa da v4.2, o produto que entrou no lugar do 2167 é o **2894**
@@ -150,7 +160,7 @@ v3.6: a Rota não recebe o +5.
 | 4 (Coringa Still) | Volume Sucos | Volume Sucos |
 | 5 (Coringa Still) | Volume Powerade | Missões Guiadas |
 
-- **Pilares 4 e 5 são "coringa" e mudam de mês para mês.** A tabela acima vale para **outubro** e, desde 04/11/2026, também para **novembro**; dezembro pode trazer outros pilares. Não fixar pilares no código: ler a configuração mensal dos dados.
+- **Pilares 4 e 5 são "coringa" e mudam de mês para mês.** A tabela acima vale para **outubro**, para **novembro** (desde 04/11/2026) e, desde 03/12/2026, também para **dezembro**: nos três meses do Q4 os coringas acabaram sendo os mesmos. Não fixar pilares no código: ler a configuração mensal dos dados.
 
 **Novembro** (pilares 1 a 3: decisão do Back Office, informada pela Karen em 29/10/2026; **coringas 4 e 5 iguais aos de
 outubro**, informado pela Karen em 04/11/2026):
@@ -163,17 +173,19 @@ outubro**, informado pela Karen em 04/11/2026):
 | 4 (Coringa) | Volume Sucos | Volume Sucos |
 | 5 (Coringa) | Volume Powerade | Missões Guiadas |
 
-**Dezembro** (pilares 1 a 3: decisão do Back Office, informada pela Karen em 29/10/2026; coringas 4 e 5 **a decidir**):
+**Dezembro** (pilares 1 a 3: decisão do Back Office, informada pela Karen em 29/10/2026; **coringas 4 e 5 iguais aos
+de novembro**, informado pela Karen em 03/12/2026):
 
 | # | Mista | Segmentada |
 |---|---|---|
 | 1 | Volume Sabores | Volume Sabores |
 | 2 | Volume Retornáveis | Volume Refri Single ("Volume Individuais") |
 | 3 | Missões Guiadas | Volume Powerade |
-| 4 (Coringa) | a decidir | a decidir |
-| 5 (Coringa) | a decidir | a decidir |
+| 4 (Coringa) | Volume Sucos | Volume Sucos |
+| 5 (Coringa) | Volume Powerade | Missões Guiadas |
 
-- Os pilares 1 a 3 são os mesmos de outubro nos dois meses. Enquanto os coringas 4 e 5 de dezembro não forem decididos, o painel mostra "Pilares de dezembro ainda não configurados" e não calcula pontos nem ranking desse mês.
+- Os pilares 1 a 3 são os mesmos de outubro nos dois meses, e desde 03/12/2026 os coringas 4 e 5 também: as três tabelas desta seção são iguais. Mês sem os 5 pilares na configuração do painel mostra "Pilares de <mês> ainda não configurados" e não calcula pontos nem ranking — nenhum mês do Q4 está nesse estado desde 03/12/2026.
+- **Missões Guiadas de dezembro continua sem meta e sem lista de missões** (pendência 5): o pilar aparece **"sem dados"**, não pontua e **nunca se assume 100% nem zero**, então o teto do mês é o dos **4 pilares de volume: 20 pontos**.
 - **Pilares de volume** (os únicos válidos em confronto): todos, exceto Missões Guiadas.
 - **Missões Guiadas:** em **outubro** entra **validada em 100%** para todos os cargos que a têm, o que vale **3 pontos**. De **novembro** em diante o pilar tem meta e realizado e pontua nas mesmas faixas dos demais.
 
@@ -435,8 +447,8 @@ cinza. A premiação continua restrita a quem é elegível.
 1. **Nome do status:** em 31/10/2026 "No total" virou **"Bateu!"** (decisão da Karen); "Bateu, mas não está no total" segue como está. A regra não mudou (a tabela da seção 8 é a leitura adotada).
 2. **Pontos acumulados da Rota:** assumido como não aplicável (zera todo mês).
 3. **Confrontos:** prazo de registro em cada mês.
-4. **Coringas 4 e 5 de dezembro:** ainda não decididos. Até entrarem na configuração do painel, dezembro não calcula pontos nem ranking.
-5. **Fonte de Missões Guiadas de dezembro:** a de **novembro** está definida (duas missões e meta 10, decisão de 10/11/2026, seção 4); a de **dezembro** ainda não. Enquanto não houver meta e lista de missões do mês, o pilar aparece "sem dados" e não pontua. ⚠️ Em aberto também: quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões, então o realizado do pilar continua vindo do `missoes.json` do momento — ele não congela junto com o mês. ⚠️ **Passo manual da virada (18/11/2026):** a base de clientes elegíveis é montada à mão e publicada por PR em `backend/dados/missoes/AAAAMM.csv`. Falta combinar **quem publica e até quando**: enquanto a base do mês não chegar, o pilar fica "sem dados" para todo mundo. ⚠️ Em aberto também: o `missoes.json` passa a ser **de um mês só**, então um mês cujo arquivo foi gerado antes da troca de fonte não tem o Online — isso não muda nenhum número já apurado, só o que a tela mostra como Online.
+4. ~~**Coringas 4 e 5 de dezembro:** ainda não decididos.~~ **RESOLVIDA em 03/12/2026** (decisão informada pela Karen): são os mesmos de novembro, e dezembro voltou a calcular pontos e ranking (seção 1, v4.5).
+5. **Fonte de Missões Guiadas de dezembro:** a de **novembro** está definida (duas missões e meta 10, decisão de 10/11/2026, seção 4); a de **dezembro** ainda não, e em 03/12/2026 a IM decidiu **não configurar o mês** por enquanto. A base de elegíveis de dezembro chegou com **quatro** missões (6.825 linhas, 195 rotas, 35 tarefas por rota): "Traga de Volta" (92 produtos), "Aumente a Família" (9 produtos), "Digital · pedido no BandToGo" (**sem produto**) e "Mesa de Fim de Ano" (5 produtos). ⚠️ **Dois bloqueios:** (a) a **meta por rota** de dezembro não foi decidida (em novembro era 10, com cerca de 20 tarefas por rota); (b) a missão **Digital** é medida pela **origem do pedido** — a base traz "ORIGEM B2B" no lugar do código de produto e "QUALQUER PRODUTO" na chave, nas 936 linhas —, e **não** por cobertura de produto por cliente, que é o único cruzamento que o gerador sabe apurar (`backend/gerador/missoes.py` + `fontes.carregar_cobertura_missoes`): ele não acharia cobertura nenhuma e daria **zero para todo mundo, em silêncio**. O formato do CSV (`missao;cod_produto;cod_cliente`) também não comporta missão sem produto. Enquanto não houver meta e lista de missões do mês, o pilar aparece "sem dados" e não pontua. ⚠️ Em aberto também: quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões, então o realizado do pilar continua vindo do `missoes.json` do momento — ele não congela junto com o mês. ⚠️ **Passo manual da virada (18/11/2026):** a base de clientes elegíveis é montada à mão e publicada por PR em `backend/dados/missoes/AAAAMM.csv`. Falta combinar **quem publica e até quando**: enquanto a base do mês não chegar, o pilar fica "sem dados" para todo mundo. ⚠️ Em aberto também: o `missoes.json` passa a ser **de um mês só**, então um mês cujo arquivo foi gerado antes da troca de fonte não tem o Online — isso não muda nenhum número já apurado, só o que a tela mostra como Online.
 6. **Missões Guiadas de um mês fechado nas abas Rota e Supervisão (30/11/2026):** o `missoes.json` é de **um mês só**
    e não congela com o fechamento (pendência 5). Nos **Estratégicos** isso já está resolvido — o mês cujo arquivo seja
    de outro `anomes` fica "indisponível". Nas abas **Rota** e **Supervisão**, e portanto no **acumulado do trimestre do
@@ -458,7 +470,7 @@ cinza. A premiação continua restrita a quem é elegível.
 o pilar no quadro da Band (IM, 30/11/2026, seções 1, 4 e 8); **fonte das Missões Guiadas pelo cruzamento cobertura × base de elegíveis**, com Online (hoje) e resultado idêntico ao da fonte anterior (17/11/2026, seção 4); **Missões Guiadas de novembro** com dado real — duas missões ("Aumente A Família" e "Traga De Volta"), meta 10 por rota e, no SV, a soma das rotas da mesa (10/11/2026, seção 4); mínimo de pontos do Consultor = **17 no mês** (gerência de planejamento e IM, 29/10/2026); **+5 do confronto só para o SV vencedor**, sem extensão à mesa (03/11/2026); +5 do confronto só depois do fechamento do mês, nos pontos acumulados do SV, com o vencedor parcial durante o mês (30/10/2026), entrando no dia 1 do mês seguinte e atualizados até o fechamento do flash, quando congelam (05/11/2026);
 **Real = até ontem × faturado de hoje:** medido em 28/10/2026 com `backend/scripts/diagnosticar_real.py --datasphere`, o faturado de hoje aparece **só no Online** (conferido de novo em 05/11/2026 contra a exportação do SAC de novembro: Meta, Real, Online e meta dia batem no total da empresa e rota a rota, com diferenças de 0,1 por arredondamento de 1 casa);
 **Real e Online pela chave e pela rota da meta**, como o SAC (03/11/2026), em **todo o trimestre** desde 16/11/2026; **Mini e Mod = Segmentada**, com o segmento como etiqueta (28/10/2026, confirmado em 30/10/2026); **Estratégicos no painel**, em aba própria, só com o volume da gerência, sem pontos e sem premiação; fechamento oficial só depois do fechamento do flash de vendas, marcado pelo Back Office no painel, com o mês em prévia até lá (04/11/2026); numeração do ranking em todas as linhas, com a posição oficial só para os elegíveis (27/10/2026);
-cadastro dos confrontos na Administração do painel (27/10/2026); limites de faixa; Missões Guiadas (outubro validada em 100%; novembro e dezembro com meta); pontos aparecem mesmo antes do gatilho de volume, só o status fica "-" (26/10/2026); desempate pelo maior % de Refrigerantes para todos; coringa mensal (coringas 4 e 5 de novembro iguais aos de outubro, 04/11/2026); itens "Cob. Sprite SS" e "Cob. KS CCTM" (ignorar, resquício da planilha); volume de Refrigerantes = categoria do SAC; Meta dia vinda da API; Mista só contra Mista; quem perde não perde pontos.
+cadastro dos confrontos na Administração do painel (27/10/2026); limites de faixa; Missões Guiadas (outubro validada em 100%; novembro e dezembro com meta); pontos aparecem mesmo antes do gatilho de volume, só o status fica "-" (26/10/2026); desempate pelo maior % de Refrigerantes para todos; coringa mensal (coringas 4 e 5 de novembro iguais aos de outubro, 04/11/2026, e os de dezembro iguais aos de novembro, 03/12/2026: os três meses do Q4 ficaram iguais); itens "Cob. Sprite SS" e "Cob. KS CCTM" (ignorar, resquício da planilha); volume de Refrigerantes = categoria do SAC; Meta dia vinda da API; Mista só contra Mista; quem perde não perde pontos.
 
 ## 10. Glossário
 
