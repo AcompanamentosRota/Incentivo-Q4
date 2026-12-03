@@ -133,7 +133,7 @@ não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Gui
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 218 testes (52 do motor, 166 do adaptador); precisa de Node 18+
+# testes do painel — 220 testes (52 do motor, 168 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
@@ -204,7 +204,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.4, 30/11/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.5, 03/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -628,16 +628,17 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 - O mês de referência vem da API (`index.json` → `mes_referencia.anomes`); não há mais `CONFIG.mes`. `CONFIG.ano`
   é o ano do trimestre. Mês sem os **5 pilares** em `CONFIG.pilaresConfig` (lista vazia ou só os pilares 1 a 3;
   `pilaresDoMes` devolve null): o painel mostra "Pilares de <mês> ainda não configurados" e não calcula pontos nem
-  ranking; como mês fechado, ele deixa o acumulado do SV "incompleto". Nunca calcula com parte dos pilares. API fora do
+  ranking (desde 03/12/2026 os três meses do Q4 têm os 5, então nenhum mês do trimestre está nesse estado); como mês
+  fechado, ele deixa o acumulado do SV "incompleto". Nunca calcula com parte dos pilares. API fora do
   ar: base embutida só no mês dela, rotulada "base embutida (outubro)"; em outro mês, aviso e nada calculado. Nunca
   mostrar um mês como se fosse outro.
 - **Pilares de novembro e dezembro (29/10/2026):** os pilares 1 a 3 do Back Office estão no `CONFIG` (Mista: Sabores,
   Retornáveis, Missões Guiadas; Segmentada: Sabores, Refri Single, Powerade; "Volume Individuais" = Refri Single).
   **Novembro já tem os 5:** os coringas 4 e 5 são os mesmos de outubro (Mista: Sucos e Powerade; Segmentada: Sucos e
-  Missões Guiadas), decisão informada pela Karen em 04/11/2026. Os **coringas 4 e 5 de dezembro ainda não foram
-  decididos**: quando forem, acrescente-os na entrada do mês (os dois canais), rode o `build.py` e comite o HTML
-  gerado. Os coringas do admin (`ajustes.json` → `pilares`, sem mês) só **trocam** os 4 e 5 do mês de referência
-  quando ele já tem os 5 no `CONFIG`; nunca completam um mês sozinhos.
+  Missões Guiadas), decisão informada pela Karen em 04/11/2026. **Dezembro também, desde 03/12/2026** (etapa 35,
+  decisão informada pela Karen): os coringas 4 e 5 repetem os de novembro, então os **três meses do Q4 têm os mesmos 5
+  pilares em cada canal, na mesma ordem** — a ordem é a da tela. Os coringas do admin (`ajustes.json` → `pilares`, sem
+  mês) só **trocam** os 4 e 5 do mês de referência quando ele já tem os 5 no `CONFIG`; nunca completam um mês sozinhos.
 - **Missões Guiadas: publique a base de elegíveis ANTES DO DIA 1** (passo manual, 18/11/2026). Ela é montada à mão,
   não existe em modelo nenhum do Datasphere e entra por PR em `backend/dados/missoes/AAAAMM.csv` (CSV `;`, UTF-8,
   cabeçalho `missao;cod_produto;cod_cliente`, uma linha por par elegível). Enquanto ela não estiver na `main`, o
@@ -647,10 +648,15 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   Para testar sem pôr o arquivo no repositório: `python scripts/gerar.py --base-missoes <pasta> --saida <fora>`.
 - **Missões Guiadas** deixa de ser validada em 100% a partir de novembro. A fonte de **novembro** está definida
   desde 10/11/2026 (`CONFIG.missoesConfig` + `api/v1/missoes.json`; seção 5), então o mês volta a ter os 5 pilares
-  valendo. **Dezembro** ainda não tem meta nem lista de missões: acrescente a entrada do mês em `missoesConfig`
-  (`{ mes: 12, metaPorRota, contam: [...] }`), rode o `build.py` e comite o HTML gerado. Sem essa entrada o pilar
-  aparece "sem dados" e não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de 100%
-  assumido. Quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões: o realizado do pilar continua
+  valendo. **Dezembro continua FORA do `missoesConfig` de propósito (decisão da IM em 03/12/2026, etapa 35):** a base
+  do mês tem **quatro** missões ("Traga de Volta", "Aumente a Família", "Digital · pedido no BandToGo" e "Mesa de Fim
+  de Ano", 35 tarefas por rota), a **meta por rota não foi decidida** e a missão **Digital não é mensurável pelo
+  cruzamento de hoje**: ela é medida pela **origem do pedido** (a base traz "ORIGEM B2B" no lugar do código de produto
+  e "QUALQUER PRODUTO" na chave), e não por cobertura de produto por cliente — `backend/gerador/missoes.py` não
+  acharia cobertura nenhuma e daria **zero para todo mundo, em silêncio**. O formato do CSV
+  (`missao;cod_produto;cod_cliente`) também não comporta missão sem produto. Enquanto isso o pilar fica "sem dados",
+  não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de 100% assumido. Quando a
+  decisão vier, acrescente a entrada (`{ mes: 12, metaPorRota, contam: [...] }`), rode o `build.py` e comite o HTML. Quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões: o realizado do pilar continua
   vindo do `missoes.json` do momento (pendência 5 do documento de regras).
   **Na virada para dezembro (01/12/2026), atenção à Missões Guiadas de novembro:** o `missoes.json` é de **um mês só**
   e passa a ser o de dezembro. Nos **Estratégicos** isso já está tratado — `missoesEstrat` compara o `anomes` do
@@ -722,7 +728,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 218 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 220 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 237 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.

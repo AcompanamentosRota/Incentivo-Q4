@@ -157,8 +157,9 @@ fechado** de cada mês, além da **consulta do fechamento do mês**, que é só 
     referência. Uma linha por desafio: desafiante × desafiado, canal, pilar, % de cada lado (truncado) e o resultado do
     motor ("Venceu", "Parcial: … à frente", "Empate no pilar", "Não vale: <motivo>"). O mês do novo desafio é o mês
     aberto. **Mês fechado** (anterior ao de referência, ou o de referência no período de fechamento da API) é **só
-    leitura**; mês corrente e futuro aceitam "+ Novo desafio" só quando o mês tem os 5 pilares (dezembro, sem os
-    coringas, fica bloqueado com o aviso). Mês fechado sem o arquivo: "Dados do mês fechado indisponíveis", sem apurar.
+    leitura**; mês corrente e futuro aceitam "+ Novo desafio" só quando o mês tem os 5 pilares (desde 03/12/2026 os
+    três meses do Q4 têm; mês sem os coringas fica bloqueado com o aviso). Mês fechado sem o arquivo: "Dados do mês
+    fechado indisponíveis", sem apurar.
   - **Pilares do mês:** mês e canal escolhem o quadro; cada pilar com a etiqueta Fixo, Coringa ou "Validada em 100%".
     Só os coringas 4 e 5 do mês de referência são editáveis, como antes; mês sem os 5 pilares mostra o aviso dourado, e a
     linha "Missões Guiadas: fonte de meta e realizado — Não definida" aparece quando o mês tem meta e não há fonte.
@@ -319,9 +320,10 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
 - **Pilares de novembro e dezembro (Back Office, 29/10/2026):** 1 a 3 iguais aos de outubro (Mista: Sabores,
   Retornáveis, Missões Guiadas; Segmentada: Sabores, Refri Single, Powerade; "Volume Individuais" = Refri Single).
   **Novembro tem os 5 pilares:** os coringas 4 e 5 são os mesmos de outubro (Mista: Sucos e Powerade; Segmentada:
-  Sucos e Missões Guiadas), informado pela Karen em 04/11/2026. Coringas de **dezembro a decidir**: até entrarem no
-  `CONFIG`, o mês fica "ainda não configurado". Os coringas da Administração só trocam os 4 e 5 de um mês que já tem
-  os 5 pilares no `CONFIG`.
+  Sucos e Missões Guiadas), informado pela Karen em 04/11/2026. **Dezembro também, desde 03/12/2026** (etapa 35,
+  informado pela Karen): os coringas 4 e 5 são os mesmos de novembro, então os três meses do Q4 têm os mesmos 5
+  pilares em cada canal, na mesma ordem. Mês sem os 5 no `CONFIG` fica "ainda não configurado" e não calcula nada.
+  Os coringas da Administração só trocam os 4 e 5 de um mês que já tem os 5 pilares no `CONFIG`.
 - **Prévia × oficial (decisão de 04/11/2026):** o fechamento oficial do incentivo é depois do fechamento do **flash de
   vendas** (em torno do dia 12), porque até lá notas são canceladas e retornadas. Mês fechado com
   `fechamento_final: false` está em **prévia** (o gerador o regrava a cada rodada); com `true`, é **oficial** e traz
@@ -339,6 +341,10 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
   oficial até o dado chegar.
 - **Missões Guiadas:** em outubro, validada em 100% (3 pontos). Em novembro e dezembro pontua com meta, real e online
   quando houver fonte (`CONFIG.missoesConfig` + `api/v1/missoes.json`); sem fonte, aparece "sem dados" e não pontua.
+  **Dezembro não tem entrada em `missoesConfig` (decisão da IM em 03/12/2026, etapa 35):** a base do mês traz quatro
+  missões, a meta por rota não foi decidida e uma delas ("Digital · pedido no BandToGo") é medida pela **origem do
+  pedido**, não por cobertura de produto por cliente — o cruzamento de hoje não a apura e daria zero em silêncio.
+  Enquanto isso o pilar fica "sem dados" e o teto do mês é o dos 4 pilares de volume (20 pontos), nunca 100% assumido.
   **Desde 18/11/2026 o arquivo vem do cruzamento entre a base de clientes elegíveis e a cobertura por cliente ×
   produto** (decisão informada pela Karen em 17/11/2026): com isso o pilar **tem Online (hoje)**, e o adaptador
   (`linhaDasMissoes`) passa a preencher a medida — o % é (Real + Online) ÷ Meta, pelo motor, como em qualquer pilar.
