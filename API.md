@@ -173,6 +173,10 @@ Formato compacto (os nomes de produto, gerência e supervisor estão em `index.j
   },
   "rotas": [ ["111", "G1", "SV.G1.1", { "sucos": [100.0, 85.0], "refrigerantes": [900.0, 870.5] },
                                       { "sucos": [null, 19], "skyy": [10.0, 0] }] ],
+  "missoes": { "anomes": "202610", "fonte": "cobertura", "base": { "arquivo": "202610.csv", "pares": 3963 },
+               "missoes": [ { "codigo": "241", "nome": "Traga de volta", "realizado": 1434,
+                              "rotas": { "111": 7 }, "realizado_online": 0, "rotas_online": {},
+                              "elegiveis": 2004, "elegiveis_rota_cliente": { "111": 11 } } ] },
   "exclusoes": [ { "rota": "R32", "agrupador": "Powerade", "volume": 166.9,
                    "motivo": "Nota fiscal fora do fechamento de outubro/26 (decisão do Back Office em 13/11/2026)" } ]
 }
@@ -190,9 +194,12 @@ Formato compacto (os nomes de produto, gerência e supervisor estão em `index.j
 | `produtos` | `{id: [meta, realizado]}`, com os ids de `index.json` → `produtos` daquele mês (os 6 fixos, `refrigerantes` incluído, e os agrupadores extras ativos). Mesmos valores (1 casa) de `gerencias/{GC}.json` → `rotas[].produtos`. Produto que vem `sem_meta` na rota fica fora; `meta` pode ser `0` (`individuais`/`refrigerantes` sem META_VOLUME e rotas eventuais). |
 | `cobertura` | **Igual a `produtos`, para a cobertura** (desde 11/2026): `{id: [meta, realizado]}` do bloco `cobertura` de cada produto da rota, com os mesmos valores de `gerencias/{GC}.json` → `rotas[].produtos[id].cobertura`. `meta` `null` = sem meta de cobertura; `realizado` é inteiro (clientes). `null` quando a execução não trouxe cobertura. Arquivo gravado antes de 11/2026 não tem a coluna: leia pela posição em `campos`. |
 | `totais_cobertura` | Igual a `totais`, para a cobertura: `empresa` e `gerencias[GC]`, como em `resumo.json` → `empresa.produtos[id].cobertura` e `gerencias/{GC}.json` → `produtos[id].cobertura`. `null` quando a execução não trouxe cobertura; ausente em arquivo gravado antes de 11/2026. |
+| `missoes` | **Campo opcional** (desde 12/2026): o `missoes.json` **daquele mês**, guardado como está — as mesmas contagens por rota que `missoes.json` publica, e nada mais da base de elegíveis. O `missoes.json` é de **um mês só** e não congela com o fechamento (quando a API vira, ele passa a ser o do mês novo), então quem precisa do realizado das Missões de um mês fechado tem de ler **daqui**, nunca do `missoes.json` do momento. Só entra quando o `missoes.json` da execução é do **mesmo** `anomes` do arquivo, e uma regravação que não o traz **não o apaga**. O campo **não existe** em arquivo gravado antes de 12/2026 (outubro/26 e novembro/26) nem em execução sem o arquivo das missões: aí quem consome trata o pilar daquele mês como **indisponível** — nunca zero, nunca 100% e nunca o número de outro mês. |
 | `exclusoes` | **Campo opcional** (desde 13/11/2026): notas fiscais que o Back Office tirou do fechamento daquele mês, **já descontadas** de `rotas`, `totais` e `totais_cobertura`. Uma entrada por nota: `rota`, `agrupador` (como vem do modelo), `volume` (o que saiu do Real, 1 casa) e `motivo`. **Não traz número de nota nem código de cliente.** O campo **não existe** quando o mês não teve exclusão (o caso normal), e nenhuma entrada aparece quando a nota não foi encontrada na execução. Só o Real é afetado: meta, meta de cobertura e online não mudam. |
 
 Não há online, tendência nem meta do dia: no fechamento eles não existem. O % do mês é `realizado / meta`.
+O `online` das Missões do bloco `missoes` é o da execução que o gravou (zero quando o mês já virou, porque a cobertura
+de hoje não é mais daquele mês).
 
 `index.json` → `fechados` lista os arquivos que existem, sempre em ordem cronológica (lista vazia quando não há):
 
@@ -259,6 +266,10 @@ mesmo significado.
   compara o realizado rota a rota; divergência é **aviso**, nunca muda número. `codigo` da missão vem daqui (a base
   de elegíveis não traz código). Isso será desligado depois de novembro e dezembro/2026, e então `comparacao` deixa
   de existir e `codigo` passa a ser `null`.
+- **O arquivo é de UM MÊS SÓ** (`anomes`) e **não congela com o fechamento:** quando a API vira para o mês novo, ele
+  passa a ser o do mês novo e o realizado do mês anterior sai dele. Quem precisa do realizado de um mês **fechado**
+  tem de ler o bloco `missoes` de `fechado/{AAAAMM}.json` (desde 12/2026; veja "Meses fechados") e **conferir o
+  `anomes`** antes de usar qualquer número: arquivo de outro mês não descreve o mês pedido.
 - **Quais missões aparecem:** as que estão na base de elegíveis do mês (duas em novembro/26). Escolher quais contam
   continua sendo de quem consome: o painel Desafio Q4 faz essa escolha em `CONFIG.missoesConfig`, por nome
   (em novembro/26, **"Aumente A Família"** e **"Traga De Volta"**, com meta 10 por rota; decisão de 10/11/2026).

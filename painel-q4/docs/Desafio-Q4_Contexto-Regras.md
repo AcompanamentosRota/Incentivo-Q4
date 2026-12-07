@@ -1,4 +1,29 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.5 (03/12/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.6 (04/12/2026)
+
+**v4.6:** **pilar sem fonte num mês FECHADO não zera o mês** (decisão informada pela IM em 04/12/2026; seções 4 e 8).
+O arquivo das Missões Guiadas é de **um mês só** e não congela com o fechamento: em 03/12/2026 a API virou para
+dezembro e o realizado de **novembro**, já mês fechado, passou a ser lido do arquivo de dezembro — que está vazio.
+Medido na API de 02/12/2026, antes da virada: **70 pontos de Missões em 19 das 35 supervisões**, contra o gatilho de
+60 do trimestre. A regra que passa a valer, para qualquer pilar e qualquer mês fechado:
+
+- o pilar sem fonte fica **"sem dados"**: não pontua, **não vira zero** e nunca assume 100%;
+- o **mês não zera**: ele continua somando os pilares de volume que tem, e o **teto do mês cai** (em novembro/26, 20
+  pontos em vez de 25). Zerar o mês trocaria um dado que falta por um dado errado;
+- o **acumulado do trimestre do SV fica provisório**, com o mês nomeado na Supervisão, no Ranking, no rodapé e em
+  Regras > Dados e alertas, sempre com texto e nunca só cor. Isso é diferente de **mês fechado ausente**, que
+  continua zerando o mês e tirando a posição oficial;
+- **o que falta só pode SOMAR** (de 0 a 5 pontos por SV), então: quem **já** bate o gatilho de pontos **mantém a
+  posição oficial e o "Bateu!"** — nenhum dado pendente desfaz o que ele já atingiu —, e quem **não** bate fica com o
+  status **"Incompleto"**, nunca **"-"** ("-" diria que a pessoa não fez). Sem o gatilho de **volume** o "-" continua,
+  porque o pilar que falta soma pontos e nunca volume;
+- a **ordem** do ranking é provisória: as Missões valem de 0 a 5 e não o mesmo para todos, então duas supervisões
+  podem trocar de lugar quando o dado voltar. A tela diz isso.
+
+Para isso não acontecer de novo, o realizado das Missões de um mês passa a ser **guardado no snapshot do mês fechado**
+(`fechado/AAAAMM.json` → bloco `missoes`), no mesmo fechamento em que o volume e a cobertura são guardados, e um mês
+fechado é lido **dali**. **Outubro é exceção e não precisa de snapshot:** lá a missão entra validada em 100% pela
+regra do mês. A **pendência 6 está resolvida**; novembro/26 ainda precisa ter o bloco recuperado (seção 8).
+Nenhuma outra regra muda: faixas, pilares, gatilhos, confrontos e o ranking continuam exatamente como estão.
 
 **v4.5:** **os coringas 4 e 5 de dezembro são os mesmos de novembro** (decisão informada pela Karen em 03/12/2026;
 seção 1). Com isso os **três meses do Q4 têm os mesmos 5 pilares em cada canal**, na mesma ordem, e dezembro volta a
@@ -242,6 +267,12 @@ contam de novo**.
   2894 é da v4.4 (informada pela IM em 30/11/2026) e **não muda a regra** — muda só o código que entrou.
 - **Contagem.** Real e Online das missões são contados por **par distinto cliente + produto**: a base de origem
   pode trazer o mesmo par em mais de um bloco.
+- **Mês fechado: o número vem do snapshot (IM, 04/12/2026).** O arquivo das missões é de **um mês só** e, quando a API
+  vira, ele passa a ser o do mês novo. Por isso o realizado de cada mês é guardado no **snapshot do mês fechado**
+  (`fechado/AAAAMM.json`), junto com o volume e a cobertura, e um mês fechado é lido **dali** — nunca do arquivo do mês
+  corrente, em nenhuma aba. O mês do arquivo é **sempre conferido** antes de qualquer número ser usado. Mês fechado
+  **sem** o bloco deixa o pilar "sem dados" e o mês **provisório**, pela regra da seção 8; **outubro é exceção e não
+  precisa do bloco**, porque lá a missão entra validada em 100%.
 - **Nos Estratégicos (decisão informada pela IM em 30/11/2026).** O mesmo pilar é acompanhado por **gerência** e no
   **Total Band** na aba Estratégicos (seção 1). **Nada de novo é apurado**: a meta e o realizado saem da mesma fonte
   das rotas e são somados por supervisão e por gerência. Regras próprias dessa soma:
@@ -442,6 +473,25 @@ só para essas duas.
 gatilhos a posição é a oficial (a que vale para a premiação); para os demais é apenas a ordem na tela, por pontos, e aparece em
 cinza. A premiação continua restrita a quem é elegível.
 
+### Pilar sem fonte num mês fechado (04/12/2026, informada pela IM)
+
+O arquivo das Missões Guiadas é de **um mês só** e não congela com o fechamento (seção 4, v4.6). Quando um mês
+**fechado** perde a fonte de um pilar:
+
+| O que acontece | Regra |
+|---|---|
+| O pilar | **"sem dados"**: não pontua, não vira zero, não assume 100% |
+| O mês | **não zera**: soma os pilares de volume que tem, e o **teto do mês cai** |
+| O acumulado do trimestre do SV | **provisório**, com o mês nomeado (Supervisão, Ranking, rodapé e Dados e alertas) |
+| SV que **já** bate o gatilho de pontos | mantém a **posição oficial** e o **"Bateu!"**: o que falta só pode somar |
+| SV que **não** bate o gatilho de pontos | sem posição oficial, status **"Incompleto"** — nunca "-" |
+| SV sem o gatilho de **volume** | continua em **"-"**: o pilar que falta soma pontos, nunca volume |
+| A ordem do ranking | **provisória**: o pilar vale de 0 a 5 e não o mesmo para todos |
+
+Isso é **diferente de mês fechado ausente** (arquivo que falta ou falha), que continua zerando o mês e tirando a
+posição oficial de todo mundo. Para o pilar não perder a fonte de novo, o realizado das Missões de cada mês passa a
+ser guardado no **snapshot do mês fechado**, junto com o volume e a cobertura.
+
 ## 9. Pontos em aberto ⚠️
 
 1. **Nome do status:** em 31/10/2026 "No total" virou **"Bateu!"** (decisão da Karen); "Bateu, mas não está no total" segue como está. A regra não mudou (a tabela da seção 8 é a leitura adotada).
@@ -449,13 +499,17 @@ cinza. A premiação continua restrita a quem é elegível.
 3. **Confrontos:** prazo de registro em cada mês.
 4. ~~**Coringas 4 e 5 de dezembro:** ainda não decididos.~~ **RESOLVIDA em 03/12/2026** (decisão informada pela Karen): são os mesmos de novembro, e dezembro voltou a calcular pontos e ranking (seção 1, v4.5).
 5. **Fonte de Missões Guiadas de dezembro:** a de **novembro** está definida (duas missões e meta 10, decisão de 10/11/2026, seção 4); a de **dezembro** ainda não, e em 03/12/2026 a IM decidiu **não configurar o mês** por enquanto. A base de elegíveis de dezembro chegou com **quatro** missões (6.825 linhas, 195 rotas, 35 tarefas por rota): "Traga de Volta" (92 produtos), "Aumente a Família" (9 produtos), "Digital · pedido no BandToGo" (**sem produto**) e "Mesa de Fim de Ano" (5 produtos). ⚠️ **Dois bloqueios:** (a) a **meta por rota** de dezembro não foi decidida (em novembro era 10, com cerca de 20 tarefas por rota); (b) a missão **Digital** é medida pela **origem do pedido** — a base traz "ORIGEM B2B" no lugar do código de produto e "QUALQUER PRODUTO" na chave, nas 936 linhas —, e **não** por cobertura de produto por cliente, que é o único cruzamento que o gerador sabe apurar (`backend/gerador/missoes.py` + `fontes.carregar_cobertura_missoes`): ele não acharia cobertura nenhuma e daria **zero para todo mundo, em silêncio**. O formato do CSV (`missao;cod_produto;cod_cliente`) também não comporta missão sem produto. Enquanto não houver meta e lista de missões do mês, o pilar aparece "sem dados" e não pontua. ⚠️ Em aberto também: quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões, então o realizado do pilar continua vindo do `missoes.json` do momento — ele não congela junto com o mês. ⚠️ **Passo manual da virada (18/11/2026):** a base de clientes elegíveis é montada à mão e publicada por PR em `backend/dados/missoes/AAAAMM.csv`. Falta combinar **quem publica e até quando**: enquanto a base do mês não chegar, o pilar fica "sem dados" para todo mundo. ⚠️ Em aberto também: o `missoes.json` passa a ser **de um mês só**, então um mês cujo arquivo foi gerado antes da troca de fonte não tem o Online — isso não muda nenhum número já apurado, só o que a tela mostra como Online.
-6. **Missões Guiadas de um mês fechado nas abas Rota e Supervisão (30/11/2026):** o `missoes.json` é de **um mês só**
-   e não congela com o fechamento (pendência 5). Nos **Estratégicos** isso já está resolvido — o mês cujo arquivo seja
-   de outro `anomes` fica "indisponível". Nas abas **Rota** e **Supervisão**, e portanto no **acumulado do trimestre do
-   SV**, o painel ainda lê o arquivo do momento para qualquer mês: quando dezembro começar (01/12/2026), o realizado de
-   **novembro** nessas abas passará a ser lido do `missoes.json` de **dezembro**. ⚠️ Falta decidir o que fazer — guardar
-   as missões no `fechado/AAAAMM.json`, ou marcar o mês como indisponível, como nos Estratégicos. Enquanto não for
-   decidido, o acumulado do SV pode mudar na virada de mês sem que nada do dado real tenha mudado.
+6. ~~**Missões Guiadas de um mês fechado nas abas Rota e Supervisão (30/11/2026).**~~ **RESOLVIDA em 04/12/2026**
+   (decisão informada pela IM; seção 4, v4.6): o realizado do pilar passa a ser guardado no **snapshot do mês fechado**
+   (`fechado/AAAAMM.json` → bloco `missoes`) e um mês fechado é lido dali, com o `anomes` sempre conferido; mês fechado
+   **sem** o bloco deixa o pilar "sem dados", **não zera o mês** (o teto dele cai) e marca o acumulado do SV como
+   **provisório**, com o mês nomeado. Quem já bate o gatilho de pontos mantém a posição oficial, porque o que falta só
+   pode somar. ⚠️ **Falta recuperar novembro/26:** o snapshot dele foi gravado antes desta etapa e não tem o bloco, e a
+   regravação dos meses em prévia reconsulta só o **volume** — ela não refaz o cruzamento das missões, então novembro
+   **não se resolve sozinho**. Enquanto isso o acumulado do trimestre fica provisório e 82 pontos de Missões (21 das 35
+   supervisões, medidos em 04/12/2026) ficam fora. ⚠️ Falta também decidir se o `-` do status quando **o gatilho de
+   volume** não bate deve virar "Incompleto": hoje não vira, porque o pilar que falta soma pontos e nunca volume, e o
+   `conferir` do motor exige "-" sem o gatilho de volume.
 7. **Missões Guiadas com casa decimal nas abas Rota e Supervisão (30/11/2026):** nos **Estratégicos** e na planilha a
    contagem aparece como **inteiro** (é contagem de cliente × produto). Nas abas **Rota** e **Supervisão** ela continua
    saindo no formato de volume ("10,0"). ⚠️ Falta confirmar se as duas devem ficar iguais; não foi mexido para não
@@ -466,7 +520,9 @@ cinza. A premiação continua restrita a quem é elegível.
 11. **Troca de apuração (17/11/2026):** a troca leva **tudo** do mês, inclusive o +5 do confronto e o volume dos gatilhos (confirmado pela Karen em 17/11/2026). ⚠️ Em aberto: no **ranking do trimestre** (aba Supervisão e aba Ranking, do mês de referência) uma **terceira** supervisão pode subir ou descer uma posição, porque as duas trocadas passam a ter outro total de pontos e outro % acumulado de Refrigerantes, que é o desempate — os números dela não mudam, só o lugar na lista. No ranking do **mês trocado** isso não acontece: as duas apenas trocam de posição entre si.
 12. **Soma do SV com as rotas Sem canal (30/10/2026):** está decidido que o volume e a meta dessas rotas contam para o SV (seção 1); a implementação no painel está pendente.
 
-**Resolvidos:** **Missões Guiadas nos Estratégicos**, por gerência e no Total Band, com outubro validado em 100% e
+**Resolvidos:** **pilar sem fonte num mês fechado**, que deixa o pilar "sem dados" sem zerar o mês, marca o acumulado
+do SV como provisório e mantém a posição oficial de quem já bateu o gatilho, com o realizado das Missões guardado no
+snapshot do mês fechado (IM, 04/12/2026, seções 4 e 8); **Missões Guiadas nos Estratégicos**, por gerência e no Total Band, com outubro validado em 100% e
 o pilar no quadro da Band (IM, 30/11/2026, seções 1, 4 e 8); **fonte das Missões Guiadas pelo cruzamento cobertura × base de elegíveis**, com Online (hoje) e resultado idêntico ao da fonte anterior (17/11/2026, seção 4); **Missões Guiadas de novembro** com dado real — duas missões ("Aumente A Família" e "Traga De Volta"), meta 10 por rota e, no SV, a soma das rotas da mesa (10/11/2026, seção 4); mínimo de pontos do Consultor = **17 no mês** (gerência de planejamento e IM, 29/10/2026); **+5 do confronto só para o SV vencedor**, sem extensão à mesa (03/11/2026); +5 do confronto só depois do fechamento do mês, nos pontos acumulados do SV, com o vencedor parcial durante o mês (30/10/2026), entrando no dia 1 do mês seguinte e atualizados até o fechamento do flash, quando congelam (05/11/2026);
 **Real = até ontem × faturado de hoje:** medido em 28/10/2026 com `backend/scripts/diagnosticar_real.py --datasphere`, o faturado de hoje aparece **só no Online** (conferido de novo em 05/11/2026 contra a exportação do SAC de novembro: Meta, Real, Online e meta dia batem no total da empresa e rota a rota, com diferenças de 0,1 por arredondamento de 1 casa);
 **Real e Online pela chave e pela rota da meta**, como o SAC (03/11/2026), em **todo o trimestre** desde 16/11/2026; **Mini e Mod = Segmentada**, com o segmento como etiqueta (28/10/2026, confirmado em 30/10/2026); **Estratégicos no painel**, em aba própria, só com o volume da gerência, sem pontos e sem premiação; fechamento oficial só depois do fechamento do flash de vendas, marcado pelo Back Office no painel, com o mês em prévia até lá (04/11/2026); numeração do ranking em todas as linhas, com a posição oficial só para os elegíveis (27/10/2026);

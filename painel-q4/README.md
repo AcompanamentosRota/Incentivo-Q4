@@ -281,7 +281,7 @@ src/assets/                  fontes (fonts.json) e o logo; o resto do painel usa
 data/data.json               base embutida (10/2026): canal das rotas e plano B sem a API
 scripts/build.py             monta o HTML final; embute só as fontes da lista `manter`
 scripts/preparar_dados.py    gera data.json a partir dos dois Excel do SAP
-tests/                       52 testes do motor e 166 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
+tests/                       58 testes do motor e 179 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
                              as duas de outubro foram gravadas com o mínimo do Consultor em 20 e são comparadas com esse mínimo)
 docs/                        regras do incentivo (fonte de verdade)
 ```
@@ -354,6 +354,23 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
   da conferência com a fonte anterior (`comparacao`) e as rotas que receberam mais realizações do que têm elegíveis
   próprios (`acimaDosElegiveis`, que nomeia a rota da meta **e** a rota do cliente). Os elegíveis **não são
   denominador**: a meta continua vindo de `missoesConfig`.
+- **Missões Guiadas de um mês FECHADO vêm do snapshot (04/12/2026, etapa 36):** o `missoes.json` é de **um mês só** e
+  não congela com o fechamento — em 03/12/2026 a API virou para dezembro e o realizado de novembro, já fechado, passou
+  a ser lido do arquivo de dezembro (vazio), em silêncio. A guarda do mês agora é **uma só**:
+  `fonteDoMesDasMissoes(dados, cfg, mes)` escolhe a fonte e confere o `anomes` — mês corrente → `missoes.json`; mês
+  fechado → o bloco `missoes` do `fechado/AAAAMM.json` (`missoesDoFechado`); outubro → nada, porque entra validada em
+  100% pelo motor. Arquivo de outro mês, sem `anomes` ou ausente: **indisponível com motivo**, nunca número e nunca
+  zero. `missoesEstrat` e `montarEntrada` usam essa porta, e há teste varrendo a tela e o código atrás de quem chame
+  `fonteDasMissoes` direto. Mês fechado **sem** o bloco não zera o mês: o pilar fica "sem dados", o mês soma os pilares
+  de volume que tem (o teto cai) e o acumulado do SV fica **provisório** — campo próprio `mesesPilarIncompleto` na
+  entrada do motor e `acumuladoProvisorio` na saída, **nunca** `mesesIncompletos` (que é "o mês inteiro faltou" e
+  continua zerando). Quem **já** bate o gatilho de pontos mantém posição oficial e "Bateu!" (o que falta só pode
+  somar); quem não bate fica em `REGRAS.status.incompleto` ("Incompleto"), nunca "-"; sem o gatilho de **volume** o "-"
+  continua. Os textos da tela saem do adaptador (`etiquetaProvisorio`, `textoProvisorioCurto`, `textoProvisorioJunto`,
+  `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`) e aparecem na Supervisão, no Ranking, no
+  rodapé e em Regras > Dados e alertas, sempre com o mês nomeado. Como etiqueta, cabeçalho e rodapé são de **uma
+  linha**, os dois motivos (mês em prévia e pilar sem fonte) saem numa cláusula só, que nomeia o mês uma vez; no
+  Ranking, onde a barra do título é estreita, a etiqueta usa a forma compacta e a classe `.tag.sm`.
 - **Confrontos:** cada um é apurado com os dados do mês dele (fechado ou corrente); a tela Confrontos tem a escolha do mês.
   **O +5 só entra com o mês fechado (30/10/2026):** os meses anteriores do trimestre e, no período de fechamento da API
   (`meta.fechamento`), o próprio mês de referência. O SV soma o +5 no acumulado. **As rotas da mesa não recebem o +5

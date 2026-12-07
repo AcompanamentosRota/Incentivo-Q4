@@ -518,7 +518,8 @@ const resumoStatus = (res) => ({
 });
 
 test('status: "-" sem volume, "-" sem pontos, "Bateu, mas não está no total" fora e "Bateu!" dentro das premiadas (SV e Consultor, Mista e Segmentada)', () => {
-  assert.deepEqual(M.REGRAS.status, { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!' });
+  assert.deepEqual(M.REGRAS.status,
+    { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!', incompleto: 'Incompleto' });
   assert.deepEqual(M.REGRAS.premiadas, PREMIADAS);
   const e = cenarioStatus(), res = calcular(e);
   const g = (id) => res.pessoas.find((p) => p.id === id);
@@ -714,4 +715,113 @@ test('troca: conferir() não acusa nada e os pontos do mês continuam fechando c
   for (const p of res.pessoas) {
     for (const m of p.porMes) assert.equal(m.pontosMes, m.pontosPilares + m.pontosConfronto, p.id + ' mês ' + m.mes);
   }
+});
+
+/* ─────────── etapa 36: mês com um PILAR sem fonte (decisão da IM em 04/12/2026) ───────────
+ * Caso real: o missoes.json é de um mês só, então um mês FECHADO pode perder a fonte das Missões Guiadas. A regra:
+ * o mês NÃO zera (o volume dele é conhecido e correto, e o teto do mês cai), o pilar não pontua e não vira zero, e o
+ * acumulado do trimestre do SV fica PROVISÓRIO. Como o que falta só pode SOMAR pontos, quem já bate o gatilho de
+ * pontos mantém a posição oficial e o "Bateu!"; quem não bate fica "Incompleto", nunca "-".
+ * `mesesPilarIncompleto` é um campo PRÓPRIO: `mesesIncompletos` (mês inteiro ausente) continua zerando o mês. */
+const PILAR_INC_NOV = [{ mes: 11, pilar: 'Missões Guiadas', motivo: 'Missões Guiadas de novembro indisponível: o snapshot não guarda as missões' }];
+// dezembro sintético, com a mesma forma de novembro (os pilares reais do mês ficam no painel, nunca aqui)
+const CFG_DEZ = CFG_NOV.map((c) => ({ ...c, mes: 12, pilares: c.pilares.map((p) => ({ ...p })) }));
+const CFG_Q4 = [...CFG_OUT, ...CFG_NOV, ...CFG_DEZ];
+
+/**
+ * Cenário sintético: um SV e uma rota, com `pct` em todos os pilares de volume dos meses `meses`. A Missões Guiadas
+ * é informada só nos meses de `comMissao` (em outubro ela é validada em 100% pelo motor e não precisa de medida).
+ * Pontos por mês, com pct ≥ 105: outubro = 4 × 5 + 3 (validada) = 23; nov/dez = 5 × 5 = 25 com o pilar, 4 × 5 = 20 sem.
+ */
+function cenarioPilarInc(pct, comMissao = [], mesRef = 11) {
+  const meses = [10, 11, 12].filter((m) => m <= mesRef);
+  const pessoas = [pessoa('SV1', 'SV', 'Mista'), pessoa('R1', 'RT', 'Mista', 'SV1')];
+  const medidas = [];
+  for (const id of ['SV1', 'R1']) for (const mes of meses) {
+    medidas.push(...med(id, mes, CFG_Q4, 'Mista', pct));
+    if (comMissao.includes(mes)) medidas.push({ id, mes, pilar: 'Missões Guiadas', meta: 100, real: vol(pct), online: 0 });
+  }
+  return { mesRef, pessoas, pilaresConfig: CFG_Q4, medidas, confrontos: [] };
+}
+
+test('36: mês com um pilar sem fonte não zera o mês — o teto cai e o acumulado do SV fica provisório', () => {
+  const e = cenarioPilarInc(110);                      // novembro SEM a medida das Missões
+  const com = calcular(cenarioPilarInc(110, [11])).pessoas.find((p) => p.id === 'SV1');
+  const res = calcular({ ...e, mesesPilarIncompleto: PILAR_INC_NOV });
+  const sv = res.pessoas.find((p) => p.id === 'SV1'), rt = res.pessoas.find((p) => p.id === 'R1');
+  // o mês soma os 4 pilares de volume que tem (nunca semDado, nunca 0) e vale MENOS que com o pilar
+  assert.deepEqual(sv.porMes.map((m) => [m.mes, !!m.semDado]), [[10, false], [11, false]]);
+  assert.equal(sv.porMes.find((m) => m.mes === 11).pontosPilares, 4 * 5);    // 4 pilares de volume a 110%
+  assert.equal(com.porMes.find((m) => m.mes === 11).pontosPilares, 5 * 5);   // com o pilar, 5
+  assert.equal(sv.pontosAcumulados, 23 + 20);                                // outubro: 4 × 5 + 3 (validada)
+  // o pilar aparece "sem dados" (0 pontos, sem supor valor): nunca zero de realizado, nunca 100%
+  const mgNov = sv.pilares.find((p) => p.nome === 'Missões Guiadas');
+  assert.deepEqual([mgNov.meta, mgNov.real, mgNov.pct, mgNov.pontos, mgNov.validada], [null, null, null, 0, false]);
+  assert.ok(mgNov.alertas.includes('META_AUSENTE'));
+  // acumulado PROVISÓRIO (não incompleto): o campo é próprio e o do mês ausente continua vazio
+  assert.deepEqual([sv.acumuladoProvisorio, sv.acumuladoIncompleto], [[11], []]);
+  assert.deepEqual(res.mesesPilarIncompleto, PILAR_INC_NOV);
+  assert.deepEqual(res.mesesIncompletos, []);
+  assert.equal(rt.acumuladoProvisorio, undefined);   // o Consultor não tem acumulado
+  assert.deepEqual(conferir(res), []);
+});
+
+test('36: SV que JÁ bate o gatilho de pontos com um mês provisório mantém a posição oficial e o "Bateu!"', () => {
+  // três meses a 110%: 23 + 25 + 25 = 73, acima do gatilho de 60. Novembro perde a fonte das Missões: 73 - 5 = 68,
+  // ainda acima. O que falta só pode SOMAR, então ele bateu e nada pendente desfaz isso.
+  const e = cenarioPilarInc(110, [11, 12], 12);
+  const sem = calcular(e).pessoas.find((p) => p.id === 'SV1');
+  assert.deepEqual([sem.pontosAcumulados, sem.gatilhoPontos.atingido, sem.status], [73, true, M.REGRAS.status.dentro]);
+  const semFonte = cenarioPilarInc(110, [12], 12);     // novembro sem a medida do pilar
+  const res = calcular({ ...semFonte, mesesPilarIncompleto: PILAR_INC_NOV });
+  const sv = res.pessoas.find((p) => p.id === 'SV1');
+  assert.deepEqual([sv.pontosAcumulados, sv.gatilhoPontos.atingido], [68, true]);
+  assert.deepEqual([sv.elegivel, sv.posicao, sv.premiada, sv.status], [true, 1, true, M.REGRAS.status.dentro]);
+  assert.deepEqual(sv.acumuladoProvisorio, [11]);      // a marca continua: a ORDEM do ranking é que é provisória
+  assert.deepEqual(conferir(res), []);
+});
+
+test('36: SV abaixo do gatilho com um mês provisório fica "Incompleto", nunca "-"', () => {
+  const e = cenarioPilarInc(110);                      // 23 + 20 = 43, abaixo dos 60
+  const sem = calcular(e).pessoas.find((p) => p.id === 'SV1');
+  assert.deepEqual([sem.volume.atingido, sem.gatilhoPontos.atingido, sem.status], [true, false, '-']);
+  const res = calcular({ ...e, mesesPilarIncompleto: PILAR_INC_NOV });
+  const sv = res.pessoas.find((p) => p.id === 'SV1');
+  assert.deepEqual([sv.volume.atingido, sv.gatilhoPontos.atingido, sv.elegivel, sv.posicao], [true, false, false, null]);
+  assert.equal(sv.status, M.REGRAS.status.incompleto);
+  assert.notEqual(sv.status, M.REGRAS.status.nenhum);
+  // o Consultor não tem acumulado: o mês provisório não é dele e o status dele não muda
+  const rt = res.pessoas.find((p) => p.id === 'R1'), rtSem = calcular(e).pessoas.find((p) => p.id === 'R1');
+  assert.equal(rt.status, rtSem.status);
+  assert.notEqual(rt.status, M.REGRAS.status.incompleto);
+  assert.deepEqual(conferir(res), []);
+});
+
+test('36: sem o gatilho de volume o "-" é definitivo (o pilar que falta soma pontos, nunca volume)', () => {
+  const e = cenarioPilarInc(80);   // Refrigerantes a 80%: o gatilho de volume não bate e nada pendente o muda
+  const res = calcular({ ...e, mesesPilarIncompleto: PILAR_INC_NOV });
+  const sv = res.pessoas.find((p) => p.id === 'SV1');
+  assert.deepEqual([sv.volume.atingido, sv.status, sv.posicao], [false, '-', null]);
+  assert.deepEqual(sv.acumuladoProvisorio, [11]);      // a marca do acumulado continua
+  assert.deepEqual(conferir(res), []);                 // e o conferir continua exigindo "-" sem gatilho de volume
+});
+
+test('36: mês INTEIRO ausente continua zerando o mês e tirando a posição oficial (o campo novo não se confunde)', () => {
+  const e = cenarioPilarInc(110, [11, 12], 12);   // mesRef 12, para novembro não ser o mês de referência
+  // o mesmo mês nos dois campos: `mesesIncompletos` é o caso mais forte e manda
+  const res = calcular({ ...e, mesesIncompletos: [{ mes: 11, motivo: 'novembro não carregou' }],
+                         mesesPilarIncompleto: PILAR_INC_NOV });
+  const sv = res.pessoas.find((p) => p.id === 'SV1');
+  assert.deepEqual(sv.porMes.map((m) => [m.mes, m.pontosMes, !!m.semDado]),
+    [[10, 23, false], [11, 0, true], [12, 25, false]]);
+  assert.deepEqual([sv.acumuladoIncompleto, sv.acumuladoProvisorio, sv.elegivel, sv.status], [[11], [], false, '-']);
+  assert.deepEqual(res.mesesPilarIncompleto, []);       // filtrado: o mês já está em mesesIncompletos
+  assert.deepEqual(conferir(res), []);
+});
+
+test('36: mês fora do trimestre apurado é ignorado no campo novo (nada é inventado)', () => {
+  const e = cenarioPilarInc(110, [11]);
+  const res = calcular({ ...e, mesesPilarIncompleto: [{ mes: 12, pilar: 'Missões Guiadas', motivo: 'dezembro' }] });
+  assert.deepEqual(res.mesesPilarIncompleto, []);       // mesRef é 11: dezembro não está apurado
+  assert.deepEqual(res.pessoas.find((p) => p.id === 'SV1').acumuladoProvisorio, []);
 });
