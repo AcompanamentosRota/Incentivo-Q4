@@ -39,7 +39,11 @@
     canais: ['Mista', 'Segmentada'],
     // textos exibidos ("Bateu!" desde 31/10/2026, só o nome mudou); as chaves (nenhum, fora, dentro)
     // e as classes da tela (no, bat, tot) não mudam.
-    status: { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!' },
+    // 'incompleto' (04/12/2026, decisão da IM): o SV não bate o gatilho de pontos, mas um mês do trimestre está
+    // com um PILAR sem fonte (`mesesPilarIncompleto`), e o que falta só pode SOMAR pontos. Dizer '-' afirmaria
+    // que a pessoa não fez; 'Incompleto' diz que falta dado nosso. Quem já bate o gatilho não vira incompleto:
+    // nenhum ponto que falta desfaz o que ele já atingiu.
+    status: { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!', incompleto: 'Incompleto' },
     // Itens ainda pendentes de confirmação do Back Office (aparecem no painel)
     notasPendentes: [
       'Prazo de registro dos confrontos em cada mês: todos os confrontos registrados estão sendo considerados.',
@@ -240,7 +244,14 @@
    * @param {Array}  e.confrontos             {mes,id_sv_desafiante,id_sv_desafiado,pilar,ordem_registro}
    * @param {Array}  [e.trocasSV]            {mes,a,b,motivo,solicitado_por,autorizado_por,em}: a apuração do mês
    *                                     muda de dono entre os dois SVs (depois dos confrontos, antes do trimestre)
-   * @param {Array}  [e.mesesIncompletos]     {mes,motivo}: meses do trimestre sem dado (fechado que faltou ou falhou)
+   * @param {Array}  [e.mesesIncompletos]     {mes,motivo}: meses do trimestre SEM DADO NENHUM (mês fechado que
+   *                                     faltou ou falhou): o mês não soma nada e o SV sai do ranking oficial
+   * @param {Array}  [e.mesesPilarIncompleto] {mes,motivo,pilar}: meses COMPLETOS EM VOLUME em que um pilar está
+   *                                     sem fonte (ex.: Missões Guiadas de um mês fechado sem snapshot). O mês
+   *                                     SOMA os pilares que tem (o teto dele cai), o pilar sem fonte não pontua
+   *                                     e não vira zero, e o acumulado do SV fica PROVISÓRIO: o que falta só
+   *                                     pode somar, então quem já bate o gatilho mantém a posição oficial e
+   *                                     quem não bate fica 'Incompleto', nunca '-' (decisão da IM, 04/12/2026)
    * @param {boolean} [e.fechamento]          o mês de referência já fechou (período de fechamento da API)
    */
   function calcular(e) {
@@ -249,6 +260,10 @@
     const meses = REGRAS.meses.filter((m) => m <= e.mesRef);
     // mês do trimestre sem dado: o acumulado do SV fica incompleto (nunca soma só o que existe sem avisar)
     const incompletos = (e.mesesIncompletos || []).filter((x) => meses.includes(x.mes));
+    // mês com um PILAR sem fonte: o mês continua somando o que tem (nunca zera) e o acumulado fica provisório.
+    // Mês já sem dado nenhum não entra aqui de novo: `mesesIncompletos` é o caso mais forte e manda.
+    const pilarIncompleto = (e.mesesPilarIncompleto || [])
+      .filter((x) => meses.includes(x.mes) && !incompletos.some((y) => y.mes === x.mes));
 
     // cadastro: sem duplicados, com canal/cargo válidos
     const vistos = new Set();
@@ -374,6 +389,8 @@
         pontosMes: mesAtual.pontosMes, // valor interno (sempre numérico)
         pontosAcumulados: p.cargo === 'SV' ? acumulado : undefined, // Consultor: não se aplica
         acumuladoIncompleto: p.cargo === 'SV' ? incompletos.map((x) => x.mes) : undefined,
+        // mês do trimestre com um pilar sem fonte: o acumulado é PROVISÓRIO (só pode crescer), não incompleto
+        acumuladoProvisorio: p.cargo === 'SV' ? pilarIncompleto.map((x) => x.mes) : undefined,
         volume,
         gatilhoPontos,
         alertas,
@@ -383,8 +400,16 @@
       r.pontosAtuaisExibidos = r.pontosMes;
       if (p.cargo === 'SV') r.pontosAcumuladosExibidos = acumulado;
       // SV com mês do trimestre sem dado não entra no ranking oficial: o acumulado não está completo ⚠️
+      // Mês com um pilar sem fonte NÃO tira a posição oficial (decisão da IM, 04/12/2026): o que falta só pode
+      // somar pontos, então quem já bate o gatilho bateu, e nenhum dado pendente desfaz isso.
       r.elegivel = volume.atingido && gatilhoPontos.atingido && !(p.cargo === 'SV' && incompletos.length);
       r.status = REGRAS.status.nenhum;
+      // ...e quem NÃO bate o gatilho de pontos com um mês provisório fica 'Incompleto', nunca '-': o '-' diria que
+      // a pessoa não fez. Só o SV tem acumulado, e só vale quando o que falta AINDA PODE mudar o resultado: o pilar
+      // que falta soma pontos, nunca volume, então sem o gatilho de volume o '-' é definitivo e continua (é também o
+      // que o `conferir` exige). Mês sem dado nenhum é o caso mais forte e manda ('-' + acumulado incompleto).
+      if (p.cargo === 'SV' && pilarIncompleto.length && !incompletos.length
+          && volume.atingido && !gatilhoPontos.atingido) r.status = REGRAS.status.incompleto;
       r.posicao = null;
       r.premiada = false;
       return r;
@@ -414,6 +439,7 @@
       trocas,
       alertas: alertasGlobais,
       mesesIncompletos: incompletos,
+      mesesPilarIncompleto: pilarIncompleto,
       semVinculoSupervisor: pessoas.filter((p) => p.cargo === 'RT' && p.id_supervisor == null).length,
       notasPendentes: REGRAS.notasPendentes,
       avisoOutubro: e.mesRef === 10

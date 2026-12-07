@@ -281,7 +281,7 @@ src/assets/                  fontes (fonts.json) e o logo; o resto do painel usa
 data/data.json               base embutida (10/2026): canal das rotas e plano B sem a API
 scripts/build.py             monta o HTML final; embute só as fontes da lista `manter`
 scripts/preparar_dados.py    gera data.json a partir dos dois Excel do SAP
-tests/                       52 testes do motor e 166 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
+tests/                       58 testes do motor e 181 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
                              as duas de outubro foram gravadas com o mínimo do Consultor em 20 e são comparadas com esse mínimo)
 docs/                        regras do incentivo (fonte de verdade)
 ```
@@ -354,6 +354,37 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
   da conferência com a fonte anterior (`comparacao`) e as rotas que receberam mais realizações do que têm elegíveis
   próprios (`acimaDosElegiveis`, que nomeia a rota da meta **e** a rota do cliente). Os elegíveis **não são
   denominador**: a meta continua vindo de `missoesConfig`.
+- **Missões Guiadas de um mês FECHADO vêm do snapshot (04/12/2026, etapa 36):** o `missoes.json` é de **um mês só** e
+  não congela com o fechamento — em 03/12/2026 a API virou para dezembro e o realizado de novembro, já fechado, passou
+  a ser lido do arquivo de dezembro (vazio), em silêncio. A guarda do mês agora é **uma só**:
+  `fonteDoMesDasMissoes(dados, cfg, mes)` escolhe a fonte e confere o `anomes` — mês corrente → `missoes.json`; mês
+  fechado → o bloco `missoes` do `fechado/AAAAMM.json` (`missoesDoFechado`); outubro → nada, porque entra validada em
+  100% pelo motor. Arquivo de outro mês, sem `anomes` ou ausente: **indisponível com motivo**, nunca número e nunca
+  zero. `missoesEstrat` e `montarEntrada` usam essa porta, e há teste varrendo a tela e o código atrás de quem chame
+  `fonteDasMissoes` direto. Mês fechado **sem** o bloco não zera o mês: o pilar fica "sem dados", o mês soma os pilares
+  de volume que tem (o teto cai) e o acumulado do SV fica **provisório** — campo próprio `mesesPilarIncompleto` na
+  entrada do motor e `acumuladoProvisorio` na saída, **nunca** `mesesIncompletos` (que é "o mês inteiro faltou" e
+  continua zerando). Quem **já** bate o gatilho de pontos mantém posição oficial e "Bateu!" (o que falta só pode
+  somar); quem não bate fica em `REGRAS.status.incompleto` ("Incompleto"), nunca "-"; sem o gatilho de **volume** o "-"
+  continua. Os textos da tela saem do adaptador (`etiquetaProvisorio`, `textoProvisorioCurto`, `textoProvisorioJunto`,
+  `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`) e aparecem na Supervisão, no Ranking, no
+  rodapé e em Regras > Dados e alertas, sempre com o mês nomeado. Como etiqueta, cabeçalho e rodapé são de **uma
+  linha**, os dois motivos (mês em prévia e pilar sem fonte) saem numa cláusula só, que nomeia o mês uma vez.
+- **Etapa 36B (07/12/2026) — só apresentação, nenhum número muda.** Duas correções de tela da revisão da IM:
+  **(1) a barra de título do Ranking.** Os dois quadros do Ranking dividem a largura, então aquela barra tem metade
+  do espaço das outras abas, e título e etiqueta disputavam a mesma linha: com **Segmentada** ela já estourava na
+  `main` (`scrollHeight` 52 contra `clientHeight` 43) e com a etiqueta nova estourava também com gerência filtrada.
+  Agora o título **largou o " · provisório"** e quem diz isso é a etiqueta, na forma curta do adaptador —
+  `rotuloProvisorio(previa, prov, pilar, true)` → **"provisório: novembro"** (os meses dos dois motivos, sem repetir,
+  por `mesesProvisorios`), com o motivo por extenso no `title`. Mais o título do Ranking em 20 px (`#v-rank .tt`) e a
+  etiqueta de lá em 15 px (`.tag.sm`). Medido no painel gerado, nas **26 combinações de canal × gerência**: 0
+  estouram, em 1920×940 e em 1366×768 (na `main`, 10). A **Supervisão**, cuja barra é larga, continua com a forma
+  longa.
+  **(2) a marca do total do SV.** `provisório` (e `incompleto`) ficavam coladas ao número, em 9 px, e estouravam a
+  célula em toda linha (`clientWidth` 47 contra `scrollWidth` 52). Agora a marca desce para a **segunda linha dentro
+  da própria célula** (`.trow .tp.mk`, `flex-direction:column`) e vai a 10 px: 47 × 47, nenhuma linha estoura, e o
+  **GRID das tabelas não muda** — a marca não entra em nenhum cálculo de coluna. A palavra do provisório sai de
+  `etiquetaProvisorio()` (`marcaTot`), e não mais de um literal na tela.
 - **Confrontos:** cada um é apurado com os dados do mês dele (fechado ou corrente); a tela Confrontos tem a escolha do mês.
   **O +5 só entra com o mês fechado (30/10/2026):** os meses anteriores do trimestre e, no período de fechamento da API
   (`meta.fechamento`), o próprio mês de referência. O SV soma o +5 no acumulado. **As rotas da mesa não recebem o +5

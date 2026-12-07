@@ -189,6 +189,72 @@ function linhaDasMissoes(fonte, rota, I) {
 /** Missões sem arquivo lido (API fora do ar, index.json sem o arquivo ou mês que não precisa delas). */
 const missoesVazias = (erro) => ({ arquivo: null, caminho: null, erro: erro || null });
 
+/*
+ * ─────────── A fonte das Missões é de UM MÊS SÓ (decisão da IM em 04/12/2026) ───────────
+ * O `missoes.json` é sempre o do mês CORRENTE e não congela com o fechamento: em 03/12/2026 a API virou para
+ * dezembro e o realizado de novembro, que é mês fechado, passou a ser lido do arquivo de dezembro (vazio), sem
+ * ninguém perceber. Por isso toda leitura passa por aqui, e o `anomes` do arquivo é conferido contra o mês pedido:
+ *   - mês corrente  -> `missoes.json` (dados.missoes);
+ *   - mês fechado   -> o bloco `missoes` do fechado/AAAAMM.json (snapshot), NUNCA o arquivo do mês corrente;
+ *   - outubro       -> não usa fonte nenhuma: entra validada em 100% pelo motor (`missaoValidadaMeses`).
+ * Arquivo de outro mês, ausente ou sem `anomes`: "indisponível" com motivo, nunca número e nunca zero.
+ */
+
+/** Arquivo das missões do mês `anomes`, ou null com o motivo. Esta é a ÚNICA guarda de mês: quem precisa da fonte
+ *  chama `fonteDoMesDasMissoes`, nunca `fonteDasMissoes` direto (há teste varrendo o código atrás disso). */
+function arquivoDasMissoes(missoes, anomes) {
+  const m = missoes || missoesVazias(null);
+  const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
+  if (!arq) return { arquivo: null, motivo: `o arquivo das missões não foi lido${m.erro ? ' (' + m.erro + ')' : ''}` };
+  if (typeof arq.anomes !== 'string') return { arquivo: null, motivo: 'o arquivo das missões não diz de que mês é' };
+  if (arq.anomes !== anomes) return { arquivo: null, motivo: `o arquivo das missões é de ${arq.anomes}, não de ${anomes}` };
+  return { arquivo: arq, motivo: null };
+}
+
+/** Bloco `missoes` do snapshot de um mês fechado -> o mesmo embrulho de `dados.missoes`. null = o snapshot não o traz
+ *  (arquivo gravado antes de 12/2026, ou mês sem missões na rodada do fechamento): o mês fica "indisponível". */
+function missoesDoFechado(f) {
+  const arq = f && f.missoes && typeof f.missoes === 'object' ? f.missoes : null;
+  if (!arq) return null;
+  return { arquivo: arq, caminho: `fechado/${f.anomes}.json`, erro: null };
+}
+
+/**
+ * Fonte das Missões Guiadas de um mês, com a guarda do mês e a origem certa (corrente x snapshot do fechado).
+ * Devolve `{estado, motivo, fonte, origem, anomes}`, nos mesmos estados da aba Estratégicos:
+ *   'validada'     outubro (o motor põe 100%; não lê arquivo nenhum);
+ *   'sem dados'    o mês não tem meta em `missoesConfig` (dezembro hoje): não pontua, nunca 100% nem zero;
+ *   'indisponivel' a fonte do mês não existe ou é de outro mês: nunca se usa número de outro mês;
+ *   'ok'           `fonte` serve para `linhaDasMissoes`.
+ * Função pura: não decide nada de tela e não calcula ponto nenhum.
+ */
+function fonteDoMesDasMissoes(dados, cfg, mes) {
+  cfg = cfg || CONFIG;
+  const anomes = anomesDe(dados.meta.ano, mes);
+  const base = { mes, anomes, estado: null, motivo: null, fonte: null, origem: null };
+  if (MotorRegras().missaoValidadaMeses.includes(mes)) {
+    return Object.assign(base, { estado: 'validada',
+      motivo: `em ${NOMES_MES[mes]} o pilar entra validado em 100%: não tem meta nem realizado` });
+  }
+  if (!missoesDoMes(cfg, mes)) {
+    return Object.assign(base, { estado: 'sem dados', motivo: `${NOMES_MES[mes]} ainda não tem meta configurada no pilar` });
+  }
+  // mês fechado: só o snapshot daquele mês serve. Mês corrente (e a consulta do fechamento, que o torna corrente):
+  // o missoes.json, ainda assim conferido pelo anomes.
+  const f = mes === dados.meta.mes ? null : (dados.fechados || []).find((x) => x.mes === mes);
+  const origem = f ? 'fechado' : 'corrente';
+  const bruto = f ? missoesDoFechado(f) : dados.missoes;
+  if (f && !bruto) {
+    return Object.assign(base, { estado: 'indisponivel', origem,
+      motivo: `o snapshot de ${NOMES_MES[mes]} (fechado/${anomes}.json) não guarda as missões do mês` });
+  }
+  const { arquivo, motivo } = arquivoDasMissoes(bruto, anomes);
+  if (!arquivo) return Object.assign(base, { estado: 'indisponivel', origem, motivo });
+  const fonte = fonteDasMissoes(cfg, mes, { arquivo });
+  if (!fonte) return Object.assign(base, { estado: 'indisponivel', origem, motivo: 'as missões do mês não estão no arquivo' });
+  return Object.assign(base, { estado: 'ok', origem, fonte });
+}
+
 /**
  * Estado das Missões Guiadas no mês, para a tela (cartões e Regras > Dados e alertas): a meta por rota e as missões
  * que contam, quais foram somadas, quais faltaram no arquivo, quantas rotas do incentivo ficaram com e sem dado e
@@ -203,14 +269,16 @@ function estadoMissoes(dados, cfg, mes, validadas) {
   const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
   const base = { mes, validada: val.includes(mes), configurado: !!c, metaPorRota: c ? c.metaPorRota : null,
                  contam: c ? c.contam : [], arquivo: m.caminho || null, erro: m.erro || null,
-                 encontradas: [], naoEncontradas: c ? c.contam.slice() : [], comDado: 0, semDado: [],
+                 encontradas: [], naoEncontradas: c ? c.contam.slice() : [], comDado: 0, semDado: [], motivoFonte: null,
                  foraDoCadastro: [], ok: false, temOnline: false,
                  fonte: arq && typeof arq.fonte === 'string' ? arq.fonte : null,
                  anomes: arq && typeof arq.anomes === 'string' ? arq.anomes : null,
                  baseDeElegiveis: arq && arq.base && typeof arq.base === 'object' ? arq.base : null,
                  comparacao: arq && arq.comparacao && typeof arq.comparacao === 'object' ? arq.comparacao : null,
                  acimaDosElegiveis: arq && Array.isArray(arq.acima_dos_elegiveis) ? arq.acima_dos_elegiveis : [] };
-  if (!c || !arq) return base;
+  // a guarda do mês é a mesma de `fonteDoMesDasMissoes` (uma só): arquivo de outro mês não descreve este mês
+  const g = arquivoDasMissoes(m, anomesDe(dados.meta.ano, mes));
+  if (!c || !arq || !g.arquivo) return Object.assign(base, { motivoFonte: c && !g.arquivo ? g.motivo : null });
   const s = somaDasMissoes(arq, c.contam);
   const rotas = (dados.rotas || []).map((r) => r.rota);
   const cadastro = new Set(rotas.concat((dados.semCanal || []).map((r) => r.rota)));
@@ -356,6 +424,10 @@ function fechadoDaApi(f, base, cfg, canais) {
   return { mes: Number(f.anomes.slice(4)), anomes: f.anomes, rotulo: f.rotulo, final: f.fechamento_final === true,
            oficialEm: f.oficial_em || null, fonteSelo: f.fonte_selo || null, rotas,
            geradoEm: f.gerado_em || null, atualizadoEm: f.atualizado_em || null,
+           // bloco `missoes` do snapshot (desde 12/2026): o realizado das Missões daquele mês, no mesmo formato do
+           // missoes.json. Arquivo gravado antes não o tem, e o pilar fica "indisponível" naquele mês (nunca o
+           // número do mês corrente). O campo entra como está: a guarda do `anomes` é de `fonteDoMesDasMissoes`.
+           missoes: f.missoes && typeof f.missoes === 'object' ? f.missoes : null,
            totais: totaisDoFechado(f, cfg) };
 }
 
@@ -700,6 +772,91 @@ function avisoDaMesaTrocada(trocas, mesRef) {
       + antes.map((t) => `${NOMES_MES[t.mes]} da ${nomeDoSvId(t.com)}`).join(' e '));
   }
   return `Apuração trocada: ${partes.join('; ')}. Por isso o total exibido NÃO é a soma das rotas listadas.`;
+}
+
+/*
+ * ─────────── Marca do mês provisório (decisão da IM em 04/12/2026) ───────────
+ * Mês fechado em que o pilar Missões Guiadas perdeu a fonte: o mês continua somando o volume que tem, o teto dele cai
+ * e o acumulado do trimestre do SV fica PROVISÓRIO — o que falta só pode SOMAR pontos (0 a 5 por SV), então a ORDEM
+ * do ranking pode mudar quando o dado voltar. Por isso a marca aparece com o mês nomeado na Supervisão, no Ranking, no
+ * rodapé e em Regras > Dados e alertas, SEMPRE com texto e nunca só cor. Funções puras: a tela não escreve nenhuma.
+ */
+
+/** "novembro" / "outubro e novembro" / "outubro, novembro e dezembro". */
+function listaDeMeses(meses) {
+  const n = (meses || []).slice().sort((a, b) => a - b).map((m) => NOMES_MES[m] || String(m));
+  return n.length <= 1 ? (n[0] || '') : n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1];
+}
+
+/** Marca curta da linha de supervisão e do ranking: "provisório". */
+const etiquetaProvisorio = () => 'provisório';
+
+/** Forma curta do pilar sem fonte, para linhas que já estão cheias: "sem Missões de novembro". `[]` devolve null. */
+function textoProvisorioCurto(meses, pilar) {
+  const l = listaDeMeses(meses);
+  return l ? `sem ${(pilar || PILAR_MISSAO).replace('Missões Guiadas', 'Missões')} de ${l}` : null;
+}
+
+/**
+ * Os DOIS motivos de acumulado provisório numa cláusula só: mês fechado em PRÉVIA (os números ainda mudam até o
+ * flash) e mês com um PILAR sem fonte. Nada provisório devolve null. Cabeçalho, etiqueta e rodapé são de UMA linha
+ * e já vêm cheios: quando os dois motivos são dos mesmos meses (o caso comum), o mês é nomeado uma vez e o texto
+ * não cresce. Fonte única das três marcas da tela — nenhuma delas monta texto por conta própria.
+ */
+function textoProvisorioJunto(previa, prov, pilar) {
+  const mesmos = (a, b) => a.length && a.length === b.length && a.every((m) => b.includes(m));
+  const pv = (previa || []).slice(), pr = (prov || []).slice();
+  const nome = (pilar || PILAR_MISSAO).replace('Missões Guiadas', 'Missões');
+  const partes = mesmos(pv, pr)
+    ? [`${listaDeMeses(pv)} em prévia e sem ${nome}`]
+    : [listaDeMeses(pv) ? `${listaDeMeses(pv)} em prévia` : null,
+       textoProvisorioCurto(pr, pilar)].filter(Boolean);
+  return partes.length ? partes.join(' e ') : null;
+}
+
+/** Os meses provisórios dos dois motivos, sem repetir e em ordem. */
+function mesesProvisorios(previa, prov) {
+  const u = [];
+  for (const m of (previa || []).concat(prov || [])) if (!u.includes(m)) u.push(m);
+  return u.sort((a, b) => a - b);
+}
+
+/**
+ * Texto da etiqueta única de acumulado provisório (Supervisão e Ranking).
+ * - longo (Supervisão, onde a barra é larga): rótulo + os dois motivos por extenso;
+ * - `curto` (Ranking): **"provisório: <meses>"**. A barra do Ranking tem o nome da tabela, o canal, a
+ *   gerência filtrada e a contagem na mesma linha, e com Segmentada ou com filtro ela não cabia. Aqui a
+ *   etiqueta diz o que importa — que o acumulado é provisório e **qual mês** — e o motivo por extenso
+ *   fica no `title`; em troca, o título larga o " · provisório", que a etiqueta passou a dizer.
+ * Nada provisório devolve null.
+ */
+function rotuloProvisorio(previa, prov, pilar, curto) {
+  if (curto) {
+    const l = listaDeMeses(mesesProvisorios(previa, prov));
+    return l ? `${etiquetaProvisorio()}: ${l}` : null;
+  }
+  const t = textoProvisorioJunto(previa, prov, pilar);
+  return t ? `Acumulado ${etiquetaProvisorio()}: ${t}` : null;
+}
+
+/** Cláusula do rodapé, dos mesmos dois motivos. Nada provisório devolve null. */
+function textoRodapeProvisorio(previa, prov, pilar) {
+  const t = textoProvisorioJunto(previa, prov, pilar);
+  if (!t) return null;
+  return `acumulado do SV provisório: ${t}`
+    + ((prov || []).length ? ' (ver Regras)' : ' (até o fechamento do flash)');
+}
+
+/** Linhas de Regras > Dados e alertas, uma por mês provisório, com o motivo que veio do adaptador. */
+function linhasDoPilarIncompleto(lista) {
+  return (lista || []).slice().sort((a, b) => a.mes - b.mes).map((x) => ({
+    mes: x.mes,
+    titulo: `${NOMES_MES[x.mes] || x.mes}: ${x.pilar || PILAR_MISSAO} sem fonte`,
+    detalhe: `${x.motivo}. O mês continua com os pilares de volume que tem (o teto dele cai) e o pilar não pontua `
+      + 'nem vira zero. O acumulado do trimestre do Supervisor fica provisório e a ordem do ranking pode mudar '
+      + 'quando o dado voltar: quem já bate o gatilho de pontos mantém a posição oficial, porque o que falta só '
+      + 'pode somar.',
+  }));
 }
 
 /**
@@ -1536,27 +1693,16 @@ const misEstVazio = () => ({ meta: null, real: null, online: null, rotas: 0 });
 
 function missoesEstrat(dados, cfg, mes) {
   cfg = cfg || CONFIG;
-  const base = { mes, estado: null, motivo: null, metaPorRota: null, rotas: 0,
+  const base = { mes, estado: null, motivo: null, metaPorRota: null, rotas: 0, origem: null,
                  linhas: {}, total: misEstVazio(), conferencia: null, alertas: [], foraDaTabela: [], semCanal: [] };
-  if (MotorRegras().missaoValidadaMeses.includes(mes)) {
-    return Object.assign(base, { estado: 'validada',
-      motivo: `em ${NOMES_MES[mes]} o pilar entra validado em 100%: não tem meta nem realizado` });
-  }
-  const c = missoesDoMes(cfg, mes);
-  if (!c) return Object.assign(base, { estado: 'sem dados', motivo: `${NOMES_MES[mes]} ainda não tem meta configurada no pilar` });
+  // P5/P6: a guarda do mês (e a escolha entre missoes.json e o snapshot do mês fechado) é UMA só, em
+  // `fonteDoMesDasMissoes`; aqui não se repete nenhum critério de qual arquivo serve para qual mês.
+  const q = fonteDoMesDasMissoes(dados, cfg, mes);
+  if (q.estado !== 'ok') return Object.assign(base, { estado: q.estado, motivo: q.motivo, origem: q.origem,
+    metaPorRota: q.estado === 'indisponivel' ? (missoesDoMes(cfg, mes) || {}).metaPorRota || null : null });
+  const c = missoesDoMes(cfg, mes), fonte = q.fonte;
   base.metaPorRota = c.metaPorRota;
-  // P5: o pilar só usa o missoes.json do PRÓPRIO mês (o arquivo é de um mês só e não congela com o fechamento)
-  const m = dados.missoes || missoesVazias(null);
-  const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
-  const anomes = anomesDe(dados.meta.ano, mes);
-  const fonte = arq && arq.anomes === anomes ? fonteDasMissoes(cfg, mes, m) : null;
-  if (!fonte) {
-    return Object.assign(base, { estado: 'indisponivel', motivo:
-      !arq ? `o arquivo das missões não foi lido${m.erro ? ' (' + m.erro + ')' : ''}`
-      : typeof arq.anomes !== 'string' ? 'o arquivo das missões não diz de que mês é'
-      : arq.anomes !== anomes ? `o arquivo das missões é de ${arq.anomes}, não de ${anomes}`
-      : 'as missões do mês não estão no arquivo' });
-  }
+  base.origem = q.origem;
   const I = cfg.idx;
   const novo = () => ({ meta: 0, real: 0, online: 0, rotas: 0 });
   const somar = (a, l) => {
@@ -1768,12 +1914,21 @@ function montarEntrada(dados, cfg, confrontos, trocas) {
   const somar = (k, nome, v) => { const a = (k[nome] = k[nome] || { meta: 0, real: 0, online: 0, n: 0 }); a.meta += v.meta; a.real += v.real; a.online += v.online; a.n++; };
   const meses = (dados.fechados || []).filter((f) => f.mes < mesRef).sort((a, b) => a.mes - b.mes)
     .concat([{ mes: mesRef, rotas: dados.rotas }]);
+  const pilarIncompleto = [];
   let svAtual = {};
   for (const { mes, rotas } of meses) {
     const corrente = mes === mesRef;
-    // Missões Guiadas: validada (outubro) não tem dado; sem meta configurada, sem arquivo ou sem nenhuma das missões
-    // no arquivo, o pilar fica "sem dados" e não pontua (nunca 100%, nunca zero).
-    const fonteMis = fonteDasMissoes(cfg, mes, dados.missoes);
+    // Missões Guiadas: validada (outubro) não tem dado; sem meta configurada, sem a fonte do PRÓPRIO mês ou sem
+    // nenhuma das missões nela, o pilar fica "sem dados" e não pontua (nunca 100%, nunca zero). A fonte de um mês
+    // FECHADO é o snapshot dele, nunca o missoes.json do mês corrente (decisão da IM em 04/12/2026).
+    const q = fonteDoMesDasMissoes(dados, cfg, mes);
+    const fonteMis = q.fonte;
+    // mês fechado que tem os pilares e perdeu só a fonte das Missões: o mês continua somando o volume que tem (o teto
+    // dele cai) e o acumulado do SV fica PROVISÓRIO — nunca zero e nunca o número de outro mês.
+    if (!corrente && q.estado === 'indisponivel' && pilaresDoMes(cfg, mes, 'Mista')) {
+      pilarIncompleto.push({ mes, pilar: PILAR_MISSAO,
+        motivo: `${PILAR_MISSAO} de ${NOMES_MES[mes]} indisponível: ${q.motivo}` });
+    }
     const comDado = (pl) => pl.tipo === 'volume' || !(validada(mes) || (pl.tipo === 'missao' ? !fonteMis : semFonte(cfg, pl.nome, mes)));
     const valorDoPilar = (r, pl) => (pl.tipo === 'missao' ? linhaDasMissoes(fonteMis, r.rota, I) : r.v[cfg.fonteDoPilar[pl.nome]] || VAZIO);
     const svAgg = {};
@@ -1820,6 +1975,7 @@ function montarEntrada(dados, cfg, confrontos, trocas) {
   // fechamento: o mês de referência já fechou (a API mostra o mês anterior fechado); só então o +5 do confronto dele entra
   return { entrada: { mesRef, dataCorte: dados.meta.corte, pessoas, pilaresConfig: cfg.pilaresConfig, medidas,
                       confrontos: confrontos || [], trocasSV: trocas || [], mesesIncompletos,
+                      mesesPilarIncompleto: pilarIncompleto,
                       fechamento: !!dados.meta.fechamento }, notasRefri };
 }
 
@@ -1871,6 +2027,9 @@ function dadosDoFechado(dados, mes, cfg) {
   const t = f.totais;
   return Object.assign({}, dados, {
     meta, rotas: f.rotas, fechados: (dados.fechados || []).filter((x) => x.mes < mes),
+    // o mês consultado vira o "corrente": a fonte das Missões dele é o snapshot DELE, nunca o missoes.json do mês
+    // de referência da API (que é sempre de outro mês). Sem o bloco no snapshot, fica "indisponível", com aviso.
+    missoes: missoesDoFechado(f) || missoesVazias(`o snapshot de ${NOMES_MES[mes]} não guarda as missões do mês`),
     totaisGerencia: t ? t.gerencias.map((g) => Object.assign({}, g, { nome: nomeGc[g.id] || g.gc })) : null,
     totalEmpresa: t ? t.empresa : null,
     fechadoUsado: usado, snapshot: f,
@@ -2336,6 +2495,9 @@ if (typeof module === 'object' && module.exports) {
                      normalizarFlash, estadoFechado, dataBr, totaisDoFechado,
                      PILAR_MISSAO, MISSOES_MAX, missoesDoMes, somaDasMissoes, fonteDasMissoes, linhaDasMissoes,
                      missoesVazias, estadoMissoes, normalizarMissoes, semFonte,
+                     arquivoDasMissoes, missoesDoFechado, fonteDoMesDasMissoes,
+                     listaDeMeses, etiquetaProvisorio, textoProvisorioCurto, textoProvisorioJunto,
+                     mesesProvisorios, rotuloProvisorio, textoRodapeProvisorio, linhasDoPilarIncompleto,
                      pilaresDaConsulta, dadosDoFechado, ordemPainel, posicoesDeTela, consultaFechamento, estratDoFechado,
                      tabelaFechamento, filtrarFechamento, contextoFechamento, abasFechamento, nomeArquivoFechamento,
                      VISOES_FECHAMENTO, planilhaXlsx, zipStored, crc32, colunaXlsx, nomeAba,

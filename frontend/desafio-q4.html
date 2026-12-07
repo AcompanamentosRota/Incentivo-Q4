@@ -80,6 +80,8 @@ button{background:none;border:0;cursor:pointer}
 .panel{flex:1;min-height:0;background:var(--panel);border:1.5px solid rgba(228,0,43,.55);border-radius:22px;box-shadow:0 0 0 1px rgba(255,255,255,.04),0 18px 50px rgba(0,0,0,.5),0 0 40px rgba(228,0,43,.14);display:flex;flex-direction:column;overflow:hidden}
 .ptitle{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700}
 .tag{display:inline-flex;align-items:center;gap:8px;background:#3a2a00;color:#ffe29a;border:1px solid #a47500;border-radius:8px;font-size:17px;font-weight:600;padding:2px 12px}
+/* variante estreita: só a etiqueta do Ranking, que divide uma barra de meia largura com o título */
+.tag.sm{font-size:15px;padding:1px 10px;white-space:nowrap}
 .cols{display:grid;grid-template-columns:80px 250px 170px repeat(5,148px) 120px 1fr;align-items:center}
 .thead{height:50px;flex:none;border-bottom:2px solid rgba(255,255,255,.22);font-size:17px;font-weight:600;color:#d8dbe2;line-height:1.15;background:rgba(255,255,255,.03)}
 .thead>div{padding:0 10px}
@@ -311,6 +313,11 @@ button{background:none;border:0;cursor:pointer}
 .g3{--gc:#ffc84a;--gf:#3a2800;--gt:rgba(255,200,74,.09)}.g4{--gc:#1a5fd0;--gt:rgba(29,123,255,.10)}
 .g5{--gc:#6a3fc8;--gt:rgba(123,63,228,.11)}
 .tt{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700}
+/* Ranking: os dois quadros dividem a largura, então a barra de título tem metade do espaço das outras
+   abas. Com Segmentada e com gerência filtrada o título e a etiqueta disputavam a mesma linha e a barra
+   estourava (já estourava na main, com a etiqueta antiga). 20 px põe as duas numa linha só em todas as
+   combinações de canal e gerência, sem cortar texto. */
+#v-rank .tt{font-size:20px}
 .kp{display:flex;gap:22px;font-size:18px;font-weight:600;color:var(--muted)}.kp b{font-weight:600;font-size:22px;color:#fff;margin-right:6px;letter-spacing:-.01em}.kp .g b{color:#7dffa0}
 .th{display:grid;flex:none;grid-template-rows:34px 28px;border-bottom:2px solid rgba(255,255,255,.3)}
 .hh{grid-row:1 / span 2;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:calc(var(--tf) + 1px);font-weight:600;line-height:1.15;background:rgba(255,255,255,.05);text-align:center;padding:0 4px}
@@ -335,6 +342,11 @@ button{background:none;border:0;cursor:pointer}
 .trow .b{font-weight:600}.trow .m{color:var(--muted)}.trow .ok{color:#7dffa0}
 .trow .na{font-size:calc(var(--tf) - 2px);font-weight:500;color:var(--muted)}
 .trow .tp{font-weight:600;font-size:calc(var(--tf) + 4px);justify-content:center;padding:0}.trow .tp.dash{color:#9aa0ad}
+/* etapa 36B: a marca do total ('provisório' / 'incompleto') não cabia ao lado do número e estourava a
+   célula em toda linha. Ela desce para a segunda linha DENTRO da célula — o número fica do mesmo
+   tamanho, o GRID não muda e a palavra ainda ganha 1 px de fonte. */
+.trow .tp.mk{flex-direction:column;justify-content:center;line-height:1.05}
+.trow .tp.mk .na{font-size:calc(var(--tf) - 1px);line-height:1.05}
 .trow .stc{justify-content:flex-start;padding-left:8px}
 .trow .chip{min-width:24px;padding:0 4px;font-size:calc(var(--tf) - 1px);line-height:18px}
 .trow .stc .pill{font-size:16px;line-height:22px;padding:0 10px 0 7px}
@@ -630,7 +642,11 @@ button{background:none;border:0;cursor:pointer}
     canais: ['Mista', 'Segmentada'],
     // textos exibidos ("Bateu!" desde 31/10/2026, só o nome mudou); as chaves (nenhum, fora, dentro)
     // e as classes da tela (no, bat, tot) não mudam.
-    status: { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!' },
+    // 'incompleto' (04/12/2026, decisão da IM): o SV não bate o gatilho de pontos, mas um mês do trimestre está
+    // com um PILAR sem fonte (`mesesPilarIncompleto`), e o que falta só pode SOMAR pontos. Dizer '-' afirmaria
+    // que a pessoa não fez; 'Incompleto' diz que falta dado nosso. Quem já bate o gatilho não vira incompleto:
+    // nenhum ponto que falta desfaz o que ele já atingiu.
+    status: { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!', incompleto: 'Incompleto' },
     // Itens ainda pendentes de confirmação do Back Office (aparecem no painel)
     notasPendentes: [
       'Prazo de registro dos confrontos em cada mês: todos os confrontos registrados estão sendo considerados.',
@@ -831,7 +847,14 @@ button{background:none;border:0;cursor:pointer}
    * @param {Array}  e.confrontos             {mes,id_sv_desafiante,id_sv_desafiado,pilar,ordem_registro}
    * @param {Array}  [e.trocasSV]            {mes,a,b,motivo,solicitado_por,autorizado_por,em}: a apuração do mês
    *                                     muda de dono entre os dois SVs (depois dos confrontos, antes do trimestre)
-   * @param {Array}  [e.mesesIncompletos]     {mes,motivo}: meses do trimestre sem dado (fechado que faltou ou falhou)
+   * @param {Array}  [e.mesesIncompletos]     {mes,motivo}: meses do trimestre SEM DADO NENHUM (mês fechado que
+   *                                     faltou ou falhou): o mês não soma nada e o SV sai do ranking oficial
+   * @param {Array}  [e.mesesPilarIncompleto] {mes,motivo,pilar}: meses COMPLETOS EM VOLUME em que um pilar está
+   *                                     sem fonte (ex.: Missões Guiadas de um mês fechado sem snapshot). O mês
+   *                                     SOMA os pilares que tem (o teto dele cai), o pilar sem fonte não pontua
+   *                                     e não vira zero, e o acumulado do SV fica PROVISÓRIO: o que falta só
+   *                                     pode somar, então quem já bate o gatilho mantém a posição oficial e
+   *                                     quem não bate fica 'Incompleto', nunca '-' (decisão da IM, 04/12/2026)
    * @param {boolean} [e.fechamento]          o mês de referência já fechou (período de fechamento da API)
    */
   function calcular(e) {
@@ -840,6 +863,10 @@ button{background:none;border:0;cursor:pointer}
     const meses = REGRAS.meses.filter((m) => m <= e.mesRef);
     // mês do trimestre sem dado: o acumulado do SV fica incompleto (nunca soma só o que existe sem avisar)
     const incompletos = (e.mesesIncompletos || []).filter((x) => meses.includes(x.mes));
+    // mês com um PILAR sem fonte: o mês continua somando o que tem (nunca zera) e o acumulado fica provisório.
+    // Mês já sem dado nenhum não entra aqui de novo: `mesesIncompletos` é o caso mais forte e manda.
+    const pilarIncompleto = (e.mesesPilarIncompleto || [])
+      .filter((x) => meses.includes(x.mes) && !incompletos.some((y) => y.mes === x.mes));
 
     // cadastro: sem duplicados, com canal/cargo válidos
     const vistos = new Set();
@@ -965,6 +992,8 @@ button{background:none;border:0;cursor:pointer}
         pontosMes: mesAtual.pontosMes, // valor interno (sempre numérico)
         pontosAcumulados: p.cargo === 'SV' ? acumulado : undefined, // Consultor: não se aplica
         acumuladoIncompleto: p.cargo === 'SV' ? incompletos.map((x) => x.mes) : undefined,
+        // mês do trimestre com um pilar sem fonte: o acumulado é PROVISÓRIO (só pode crescer), não incompleto
+        acumuladoProvisorio: p.cargo === 'SV' ? pilarIncompleto.map((x) => x.mes) : undefined,
         volume,
         gatilhoPontos,
         alertas,
@@ -974,8 +1003,16 @@ button{background:none;border:0;cursor:pointer}
       r.pontosAtuaisExibidos = r.pontosMes;
       if (p.cargo === 'SV') r.pontosAcumuladosExibidos = acumulado;
       // SV com mês do trimestre sem dado não entra no ranking oficial: o acumulado não está completo ⚠️
+      // Mês com um pilar sem fonte NÃO tira a posição oficial (decisão da IM, 04/12/2026): o que falta só pode
+      // somar pontos, então quem já bate o gatilho bateu, e nenhum dado pendente desfaz isso.
       r.elegivel = volume.atingido && gatilhoPontos.atingido && !(p.cargo === 'SV' && incompletos.length);
       r.status = REGRAS.status.nenhum;
+      // ...e quem NÃO bate o gatilho de pontos com um mês provisório fica 'Incompleto', nunca '-': o '-' diria que
+      // a pessoa não fez. Só o SV tem acumulado, e só vale quando o que falta AINDA PODE mudar o resultado: o pilar
+      // que falta soma pontos, nunca volume, então sem o gatilho de volume o '-' é definitivo e continua (é também o
+      // que o `conferir` exige). Mês sem dado nenhum é o caso mais forte e manda ('-' + acumulado incompleto).
+      if (p.cargo === 'SV' && pilarIncompleto.length && !incompletos.length
+          && volume.atingido && !gatilhoPontos.atingido) r.status = REGRAS.status.incompleto;
       r.posicao = null;
       r.premiada = false;
       return r;
@@ -1005,6 +1042,7 @@ button{background:none;border:0;cursor:pointer}
       trocas,
       alertas: alertasGlobais,
       mesesIncompletos: incompletos,
+      mesesPilarIncompleto: pilarIncompleto,
       semVinculoSupervisor: pessoas.filter((p) => p.cargo === 'RT' && p.id_supervisor == null).length,
       notasPendentes: REGRAS.notasPendentes,
       avisoOutubro: e.mesRef === 10
@@ -1244,6 +1282,72 @@ function linhaDasMissoes(fonte, rota, I) {
 /** Missões sem arquivo lido (API fora do ar, index.json sem o arquivo ou mês que não precisa delas). */
 const missoesVazias = (erro) => ({ arquivo: null, caminho: null, erro: erro || null });
 
+/*
+ * ─────────── A fonte das Missões é de UM MÊS SÓ (decisão da IM em 04/12/2026) ───────────
+ * O `missoes.json` é sempre o do mês CORRENTE e não congela com o fechamento: em 03/12/2026 a API virou para
+ * dezembro e o realizado de novembro, que é mês fechado, passou a ser lido do arquivo de dezembro (vazio), sem
+ * ninguém perceber. Por isso toda leitura passa por aqui, e o `anomes` do arquivo é conferido contra o mês pedido:
+ *   - mês corrente  -> `missoes.json` (dados.missoes);
+ *   - mês fechado   -> o bloco `missoes` do fechado/AAAAMM.json (snapshot), NUNCA o arquivo do mês corrente;
+ *   - outubro       -> não usa fonte nenhuma: entra validada em 100% pelo motor (`missaoValidadaMeses`).
+ * Arquivo de outro mês, ausente ou sem `anomes`: "indisponível" com motivo, nunca número e nunca zero.
+ */
+
+/** Arquivo das missões do mês `anomes`, ou null com o motivo. Esta é a ÚNICA guarda de mês: quem precisa da fonte
+ *  chama `fonteDoMesDasMissoes`, nunca `fonteDasMissoes` direto (há teste varrendo o código atrás disso). */
+function arquivoDasMissoes(missoes, anomes) {
+  const m = missoes || missoesVazias(null);
+  const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
+  if (!arq) return { arquivo: null, motivo: `o arquivo das missões não foi lido${m.erro ? ' (' + m.erro + ')' : ''}` };
+  if (typeof arq.anomes !== 'string') return { arquivo: null, motivo: 'o arquivo das missões não diz de que mês é' };
+  if (arq.anomes !== anomes) return { arquivo: null, motivo: `o arquivo das missões é de ${arq.anomes}, não de ${anomes}` };
+  return { arquivo: arq, motivo: null };
+}
+
+/** Bloco `missoes` do snapshot de um mês fechado -> o mesmo embrulho de `dados.missoes`. null = o snapshot não o traz
+ *  (arquivo gravado antes de 12/2026, ou mês sem missões na rodada do fechamento): o mês fica "indisponível". */
+function missoesDoFechado(f) {
+  const arq = f && f.missoes && typeof f.missoes === 'object' ? f.missoes : null;
+  if (!arq) return null;
+  return { arquivo: arq, caminho: `fechado/${f.anomes}.json`, erro: null };
+}
+
+/**
+ * Fonte das Missões Guiadas de um mês, com a guarda do mês e a origem certa (corrente x snapshot do fechado).
+ * Devolve `{estado, motivo, fonte, origem, anomes}`, nos mesmos estados da aba Estratégicos:
+ *   'validada'     outubro (o motor põe 100%; não lê arquivo nenhum);
+ *   'sem dados'    o mês não tem meta em `missoesConfig` (dezembro hoje): não pontua, nunca 100% nem zero;
+ *   'indisponivel' a fonte do mês não existe ou é de outro mês: nunca se usa número de outro mês;
+ *   'ok'           `fonte` serve para `linhaDasMissoes`.
+ * Função pura: não decide nada de tela e não calcula ponto nenhum.
+ */
+function fonteDoMesDasMissoes(dados, cfg, mes) {
+  cfg = cfg || CONFIG;
+  const anomes = anomesDe(dados.meta.ano, mes);
+  const base = { mes, anomes, estado: null, motivo: null, fonte: null, origem: null };
+  if (MotorRegras().missaoValidadaMeses.includes(mes)) {
+    return Object.assign(base, { estado: 'validada',
+      motivo: `em ${NOMES_MES[mes]} o pilar entra validado em 100%: não tem meta nem realizado` });
+  }
+  if (!missoesDoMes(cfg, mes)) {
+    return Object.assign(base, { estado: 'sem dados', motivo: `${NOMES_MES[mes]} ainda não tem meta configurada no pilar` });
+  }
+  // mês fechado: só o snapshot daquele mês serve. Mês corrente (e a consulta do fechamento, que o torna corrente):
+  // o missoes.json, ainda assim conferido pelo anomes.
+  const f = mes === dados.meta.mes ? null : (dados.fechados || []).find((x) => x.mes === mes);
+  const origem = f ? 'fechado' : 'corrente';
+  const bruto = f ? missoesDoFechado(f) : dados.missoes;
+  if (f && !bruto) {
+    return Object.assign(base, { estado: 'indisponivel', origem,
+      motivo: `o snapshot de ${NOMES_MES[mes]} (fechado/${anomes}.json) não guarda as missões do mês` });
+  }
+  const { arquivo, motivo } = arquivoDasMissoes(bruto, anomes);
+  if (!arquivo) return Object.assign(base, { estado: 'indisponivel', origem, motivo });
+  const fonte = fonteDasMissoes(cfg, mes, { arquivo });
+  if (!fonte) return Object.assign(base, { estado: 'indisponivel', origem, motivo: 'as missões do mês não estão no arquivo' });
+  return Object.assign(base, { estado: 'ok', origem, fonte });
+}
+
 /**
  * Estado das Missões Guiadas no mês, para a tela (cartões e Regras > Dados e alertas): a meta por rota e as missões
  * que contam, quais foram somadas, quais faltaram no arquivo, quantas rotas do incentivo ficaram com e sem dado e
@@ -1258,14 +1362,16 @@ function estadoMissoes(dados, cfg, mes, validadas) {
   const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
   const base = { mes, validada: val.includes(mes), configurado: !!c, metaPorRota: c ? c.metaPorRota : null,
                  contam: c ? c.contam : [], arquivo: m.caminho || null, erro: m.erro || null,
-                 encontradas: [], naoEncontradas: c ? c.contam.slice() : [], comDado: 0, semDado: [],
+                 encontradas: [], naoEncontradas: c ? c.contam.slice() : [], comDado: 0, semDado: [], motivoFonte: null,
                  foraDoCadastro: [], ok: false, temOnline: false,
                  fonte: arq && typeof arq.fonte === 'string' ? arq.fonte : null,
                  anomes: arq && typeof arq.anomes === 'string' ? arq.anomes : null,
                  baseDeElegiveis: arq && arq.base && typeof arq.base === 'object' ? arq.base : null,
                  comparacao: arq && arq.comparacao && typeof arq.comparacao === 'object' ? arq.comparacao : null,
                  acimaDosElegiveis: arq && Array.isArray(arq.acima_dos_elegiveis) ? arq.acima_dos_elegiveis : [] };
-  if (!c || !arq) return base;
+  // a guarda do mês é a mesma de `fonteDoMesDasMissoes` (uma só): arquivo de outro mês não descreve este mês
+  const g = arquivoDasMissoes(m, anomesDe(dados.meta.ano, mes));
+  if (!c || !arq || !g.arquivo) return Object.assign(base, { motivoFonte: c && !g.arquivo ? g.motivo : null });
   const s = somaDasMissoes(arq, c.contam);
   const rotas = (dados.rotas || []).map((r) => r.rota);
   const cadastro = new Set(rotas.concat((dados.semCanal || []).map((r) => r.rota)));
@@ -1411,6 +1517,10 @@ function fechadoDaApi(f, base, cfg, canais) {
   return { mes: Number(f.anomes.slice(4)), anomes: f.anomes, rotulo: f.rotulo, final: f.fechamento_final === true,
            oficialEm: f.oficial_em || null, fonteSelo: f.fonte_selo || null, rotas,
            geradoEm: f.gerado_em || null, atualizadoEm: f.atualizado_em || null,
+           // bloco `missoes` do snapshot (desde 12/2026): o realizado das Missões daquele mês, no mesmo formato do
+           // missoes.json. Arquivo gravado antes não o tem, e o pilar fica "indisponível" naquele mês (nunca o
+           // número do mês corrente). O campo entra como está: a guarda do `anomes` é de `fonteDoMesDasMissoes`.
+           missoes: f.missoes && typeof f.missoes === 'object' ? f.missoes : null,
            totais: totaisDoFechado(f, cfg) };
 }
 
@@ -1755,6 +1865,91 @@ function avisoDaMesaTrocada(trocas, mesRef) {
       + antes.map((t) => `${NOMES_MES[t.mes]} da ${nomeDoSvId(t.com)}`).join(' e '));
   }
   return `Apuração trocada: ${partes.join('; ')}. Por isso o total exibido NÃO é a soma das rotas listadas.`;
+}
+
+/*
+ * ─────────── Marca do mês provisório (decisão da IM em 04/12/2026) ───────────
+ * Mês fechado em que o pilar Missões Guiadas perdeu a fonte: o mês continua somando o volume que tem, o teto dele cai
+ * e o acumulado do trimestre do SV fica PROVISÓRIO — o que falta só pode SOMAR pontos (0 a 5 por SV), então a ORDEM
+ * do ranking pode mudar quando o dado voltar. Por isso a marca aparece com o mês nomeado na Supervisão, no Ranking, no
+ * rodapé e em Regras > Dados e alertas, SEMPRE com texto e nunca só cor. Funções puras: a tela não escreve nenhuma.
+ */
+
+/** "novembro" / "outubro e novembro" / "outubro, novembro e dezembro". */
+function listaDeMeses(meses) {
+  const n = (meses || []).slice().sort((a, b) => a - b).map((m) => NOMES_MES[m] || String(m));
+  return n.length <= 1 ? (n[0] || '') : n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1];
+}
+
+/** Marca curta da linha de supervisão e do ranking: "provisório". */
+const etiquetaProvisorio = () => 'provisório';
+
+/** Forma curta do pilar sem fonte, para linhas que já estão cheias: "sem Missões de novembro". `[]` devolve null. */
+function textoProvisorioCurto(meses, pilar) {
+  const l = listaDeMeses(meses);
+  return l ? `sem ${(pilar || PILAR_MISSAO).replace('Missões Guiadas', 'Missões')} de ${l}` : null;
+}
+
+/**
+ * Os DOIS motivos de acumulado provisório numa cláusula só: mês fechado em PRÉVIA (os números ainda mudam até o
+ * flash) e mês com um PILAR sem fonte. Nada provisório devolve null. Cabeçalho, etiqueta e rodapé são de UMA linha
+ * e já vêm cheios: quando os dois motivos são dos mesmos meses (o caso comum), o mês é nomeado uma vez e o texto
+ * não cresce. Fonte única das três marcas da tela — nenhuma delas monta texto por conta própria.
+ */
+function textoProvisorioJunto(previa, prov, pilar) {
+  const mesmos = (a, b) => a.length && a.length === b.length && a.every((m) => b.includes(m));
+  const pv = (previa || []).slice(), pr = (prov || []).slice();
+  const nome = (pilar || PILAR_MISSAO).replace('Missões Guiadas', 'Missões');
+  const partes = mesmos(pv, pr)
+    ? [`${listaDeMeses(pv)} em prévia e sem ${nome}`]
+    : [listaDeMeses(pv) ? `${listaDeMeses(pv)} em prévia` : null,
+       textoProvisorioCurto(pr, pilar)].filter(Boolean);
+  return partes.length ? partes.join(' e ') : null;
+}
+
+/** Os meses provisórios dos dois motivos, sem repetir e em ordem. */
+function mesesProvisorios(previa, prov) {
+  const u = [];
+  for (const m of (previa || []).concat(prov || [])) if (!u.includes(m)) u.push(m);
+  return u.sort((a, b) => a - b);
+}
+
+/**
+ * Texto da etiqueta única de acumulado provisório (Supervisão e Ranking).
+ * - longo (Supervisão, onde a barra é larga): rótulo + os dois motivos por extenso;
+ * - `curto` (Ranking): **"provisório: <meses>"**. A barra do Ranking tem o nome da tabela, o canal, a
+ *   gerência filtrada e a contagem na mesma linha, e com Segmentada ou com filtro ela não cabia. Aqui a
+ *   etiqueta diz o que importa — que o acumulado é provisório e **qual mês** — e o motivo por extenso
+ *   fica no `title`; em troca, o título larga o " · provisório", que a etiqueta passou a dizer.
+ * Nada provisório devolve null.
+ */
+function rotuloProvisorio(previa, prov, pilar, curto) {
+  if (curto) {
+    const l = listaDeMeses(mesesProvisorios(previa, prov));
+    return l ? `${etiquetaProvisorio()}: ${l}` : null;
+  }
+  const t = textoProvisorioJunto(previa, prov, pilar);
+  return t ? `Acumulado ${etiquetaProvisorio()}: ${t}` : null;
+}
+
+/** Cláusula do rodapé, dos mesmos dois motivos. Nada provisório devolve null. */
+function textoRodapeProvisorio(previa, prov, pilar) {
+  const t = textoProvisorioJunto(previa, prov, pilar);
+  if (!t) return null;
+  return `acumulado do SV provisório: ${t}`
+    + ((prov || []).length ? ' (ver Regras)' : ' (até o fechamento do flash)');
+}
+
+/** Linhas de Regras > Dados e alertas, uma por mês provisório, com o motivo que veio do adaptador. */
+function linhasDoPilarIncompleto(lista) {
+  return (lista || []).slice().sort((a, b) => a.mes - b.mes).map((x) => ({
+    mes: x.mes,
+    titulo: `${NOMES_MES[x.mes] || x.mes}: ${x.pilar || PILAR_MISSAO} sem fonte`,
+    detalhe: `${x.motivo}. O mês continua com os pilares de volume que tem (o teto dele cai) e o pilar não pontua `
+      + 'nem vira zero. O acumulado do trimestre do Supervisor fica provisório e a ordem do ranking pode mudar '
+      + 'quando o dado voltar: quem já bate o gatilho de pontos mantém a posição oficial, porque o que falta só '
+      + 'pode somar.',
+  }));
 }
 
 /**
@@ -2591,27 +2786,16 @@ const misEstVazio = () => ({ meta: null, real: null, online: null, rotas: 0 });
 
 function missoesEstrat(dados, cfg, mes) {
   cfg = cfg || CONFIG;
-  const base = { mes, estado: null, motivo: null, metaPorRota: null, rotas: 0,
+  const base = { mes, estado: null, motivo: null, metaPorRota: null, rotas: 0, origem: null,
                  linhas: {}, total: misEstVazio(), conferencia: null, alertas: [], foraDaTabela: [], semCanal: [] };
-  if (MotorRegras().missaoValidadaMeses.includes(mes)) {
-    return Object.assign(base, { estado: 'validada',
-      motivo: `em ${NOMES_MES[mes]} o pilar entra validado em 100%: não tem meta nem realizado` });
-  }
-  const c = missoesDoMes(cfg, mes);
-  if (!c) return Object.assign(base, { estado: 'sem dados', motivo: `${NOMES_MES[mes]} ainda não tem meta configurada no pilar` });
+  // P5/P6: a guarda do mês (e a escolha entre missoes.json e o snapshot do mês fechado) é UMA só, em
+  // `fonteDoMesDasMissoes`; aqui não se repete nenhum critério de qual arquivo serve para qual mês.
+  const q = fonteDoMesDasMissoes(dados, cfg, mes);
+  if (q.estado !== 'ok') return Object.assign(base, { estado: q.estado, motivo: q.motivo, origem: q.origem,
+    metaPorRota: q.estado === 'indisponivel' ? (missoesDoMes(cfg, mes) || {}).metaPorRota || null : null });
+  const c = missoesDoMes(cfg, mes), fonte = q.fonte;
   base.metaPorRota = c.metaPorRota;
-  // P5: o pilar só usa o missoes.json do PRÓPRIO mês (o arquivo é de um mês só e não congela com o fechamento)
-  const m = dados.missoes || missoesVazias(null);
-  const arq = m.arquivo && typeof m.arquivo === 'object' ? m.arquivo : null;
-  const anomes = anomesDe(dados.meta.ano, mes);
-  const fonte = arq && arq.anomes === anomes ? fonteDasMissoes(cfg, mes, m) : null;
-  if (!fonte) {
-    return Object.assign(base, { estado: 'indisponivel', motivo:
-      !arq ? `o arquivo das missões não foi lido${m.erro ? ' (' + m.erro + ')' : ''}`
-      : typeof arq.anomes !== 'string' ? 'o arquivo das missões não diz de que mês é'
-      : arq.anomes !== anomes ? `o arquivo das missões é de ${arq.anomes}, não de ${anomes}`
-      : 'as missões do mês não estão no arquivo' });
-  }
+  base.origem = q.origem;
   const I = cfg.idx;
   const novo = () => ({ meta: 0, real: 0, online: 0, rotas: 0 });
   const somar = (a, l) => {
@@ -2823,12 +3007,21 @@ function montarEntrada(dados, cfg, confrontos, trocas) {
   const somar = (k, nome, v) => { const a = (k[nome] = k[nome] || { meta: 0, real: 0, online: 0, n: 0 }); a.meta += v.meta; a.real += v.real; a.online += v.online; a.n++; };
   const meses = (dados.fechados || []).filter((f) => f.mes < mesRef).sort((a, b) => a.mes - b.mes)
     .concat([{ mes: mesRef, rotas: dados.rotas }]);
+  const pilarIncompleto = [];
   let svAtual = {};
   for (const { mes, rotas } of meses) {
     const corrente = mes === mesRef;
-    // Missões Guiadas: validada (outubro) não tem dado; sem meta configurada, sem arquivo ou sem nenhuma das missões
-    // no arquivo, o pilar fica "sem dados" e não pontua (nunca 100%, nunca zero).
-    const fonteMis = fonteDasMissoes(cfg, mes, dados.missoes);
+    // Missões Guiadas: validada (outubro) não tem dado; sem meta configurada, sem a fonte do PRÓPRIO mês ou sem
+    // nenhuma das missões nela, o pilar fica "sem dados" e não pontua (nunca 100%, nunca zero). A fonte de um mês
+    // FECHADO é o snapshot dele, nunca o missoes.json do mês corrente (decisão da IM em 04/12/2026).
+    const q = fonteDoMesDasMissoes(dados, cfg, mes);
+    const fonteMis = q.fonte;
+    // mês fechado que tem os pilares e perdeu só a fonte das Missões: o mês continua somando o volume que tem (o teto
+    // dele cai) e o acumulado do SV fica PROVISÓRIO — nunca zero e nunca o número de outro mês.
+    if (!corrente && q.estado === 'indisponivel' && pilaresDoMes(cfg, mes, 'Mista')) {
+      pilarIncompleto.push({ mes, pilar: PILAR_MISSAO,
+        motivo: `${PILAR_MISSAO} de ${NOMES_MES[mes]} indisponível: ${q.motivo}` });
+    }
     const comDado = (pl) => pl.tipo === 'volume' || !(validada(mes) || (pl.tipo === 'missao' ? !fonteMis : semFonte(cfg, pl.nome, mes)));
     const valorDoPilar = (r, pl) => (pl.tipo === 'missao' ? linhaDasMissoes(fonteMis, r.rota, I) : r.v[cfg.fonteDoPilar[pl.nome]] || VAZIO);
     const svAgg = {};
@@ -2875,6 +3068,7 @@ function montarEntrada(dados, cfg, confrontos, trocas) {
   // fechamento: o mês de referência já fechou (a API mostra o mês anterior fechado); só então o +5 do confronto dele entra
   return { entrada: { mesRef, dataCorte: dados.meta.corte, pessoas, pilaresConfig: cfg.pilaresConfig, medidas,
                       confrontos: confrontos || [], trocasSV: trocas || [], mesesIncompletos,
+                      mesesPilarIncompleto: pilarIncompleto,
                       fechamento: !!dados.meta.fechamento }, notasRefri };
 }
 
@@ -2926,6 +3120,9 @@ function dadosDoFechado(dados, mes, cfg) {
   const t = f.totais;
   return Object.assign({}, dados, {
     meta, rotas: f.rotas, fechados: (dados.fechados || []).filter((x) => x.mes < mes),
+    // o mês consultado vira o "corrente": a fonte das Missões dele é o snapshot DELE, nunca o missoes.json do mês
+    // de referência da API (que é sempre de outro mês). Sem o bloco no snapshot, fica "indisponível", com aviso.
+    missoes: missoesDoFechado(f) || missoesVazias(`o snapshot de ${NOMES_MES[mes]} não guarda as missões do mês`),
     totaisGerencia: t ? t.gerencias.map((g) => Object.assign({}, g, { nome: nomeGc[g.id] || g.gc })) : null,
     totalEmpresa: t ? t.empresa : null,
     fechadoUsado: usado, snapshot: f,
@@ -3391,6 +3588,9 @@ if (typeof module === 'object' && module.exports) {
                      normalizarFlash, estadoFechado, dataBr, totaisDoFechado,
                      PILAR_MISSAO, MISSOES_MAX, missoesDoMes, somaDasMissoes, fonteDasMissoes, linhaDasMissoes,
                      missoesVazias, estadoMissoes, normalizarMissoes, semFonte,
+                     arquivoDasMissoes, missoesDoFechado, fonteDoMesDasMissoes,
+                     listaDeMeses, etiquetaProvisorio, textoProvisorioCurto, textoProvisorioJunto,
+                     mesesProvisorios, rotuloProvisorio, textoRodapeProvisorio, linhasDoPilarIncompleto,
                      pilaresDaConsulta, dadosDoFechado, ordemPainel, posicoesDeTela, consultaFechamento, estratDoFechado,
                      tabelaFechamento, filtrarFechamento, contextoFechamento, abasFechamento, nomeArquivoFechamento,
                      VISOES_FECHAMENTO, planilhaXlsx, zipStored, crc32, colunaXlsx, nomeAba,
@@ -3422,7 +3622,7 @@ const SEMCALC = DADOS.meta.semCalculo; // mês sem pilares, API fora do Q4 ou ba
 PADRAO.coringas = coringasDe(CONFIG, MES);
 aplicarCoringas(AJ.ativo, CONFIG, MES);
 const {entrada, notasRefri} = SEMCALC ? { entrada:null, notasRefri:[] } : montarEntrada(DADOS, CONFIG, AJ.ativo && AJ.ativo.confrontos, AJ.ativo && AJ.ativo.trocasSV);
-const RES = SEMCALC ? { pessoas:[], ranking:{}, confrontos:[], trocas:[], alertas:[], mesesIncompletos:[] } : M.calcular(entrada);
+const RES = SEMCALC ? { pessoas:[], ranking:{}, confrontos:[], trocas:[], alertas:[], mesesIncompletos:[], mesesPilarIncompleto:[] } : M.calcular(entrada);
 const REFRI_CAT = !!DADOS.meta.refriCategoria, REFRI_COMP = componentesRefri(DADOS, CONFIG); // categoria do SAC ou soma provisória
 // Missões Guiadas do mês (meta por rota, missões somadas e o que faltou): tudo vem do adaptador, nada é decidido aqui
 const MISS = estadoMissoes(DADOS, CONFIG, MES);
@@ -3493,14 +3693,28 @@ const periodoAcum = 'out' + (MES>10 ? '–'+abrev(MES) : '');
    acumulado do trimestre do SV que o usa é provisório. Só o rótulo muda: o cálculo é todo do motor. */
 const PREVIA = ACUM.previa || ACUM.usados.filter(u=>!u.final).map(u=>u.mes);
 const estadoMes = (u)=> u.estado || { previa:!u.final, curto:u.final?'oficial':'prévia', longo:u.final?'Oficial':'Prévia (pode mudar até o fechamento do flash)' };
+/* mês fechado em que um PILAR perdeu a fonte (hoje: Missões Guiadas de um mês sem o bloco no snapshot — decisão da IM
+   em 04/12/2026). O mês continua somando o volume que tem e o acumulado do SV fica PROVISÓRIO: o que falta só pode
+   somar pontos, então a ORDEM do ranking pode mudar quando o dado voltar. Todos os textos saem do adaptador. */
+const PILAR_INC = RES.mesesPilarIncompleto || [];
+const PROV = PILAR_INC.map(x=>x.mes);
+/* Etiqueta, cabeçalho e rodapé são de UMA linha e já vêm cheios: os DOIS motivos de acumulado provisório (mês
+   fechado em prévia e mês com um pilar sem fonte) saem do adaptador numa cláusula só, que nomeia o mês uma vez;
+   os motivos por extenso ficam no title. Nenhum texto é escrito aqui. */
+const pilarProv = ()=> PILAR_INC[0] && PILAR_INC[0].pilar;
+const motivosProv = ()=> ACUM.usados.filter(u=>!u.final).map(u=>estadoMes(u).longo)
+  .concat(linhasDoPilarIncompleto(PILAR_INC).map(l=>l.titulo+' — '+l.detalhe)).join(' · ');
+const tagProv = (curto)=> {
+  const t = rotuloProvisorio(PREVIA, PROV, pilarProv(), curto);   // curto: Ranking, onde a barra do título é estreita
+  return t ? ` <span class="tag${curto?' sm':''}" title="${esc(motivosProv())}">${esc(t)}</span>` : '';
+};
+const rodapeProv = ()=> textoRodapeProvisorio(PREVIA, PROV, pilarProv());
 const listaPrevia = ()=> PREVIA.map(m=>MESES[m].toLowerCase()).join(', ');
-const tagPrevia = (curto)=> PREVIA.length
-  ? ` <span class="tag" title="Mês fechado em prévia: os números mudam até o fechamento do flash de vendas (notas canceladas e retornadas). O acumulado do trimestre do SV é provisório até lá; quem sela é o Back Office, na Administração.">${curto ? '' : 'Acumulado provisório: '}${listaPrevia()} em prévia</span>` : '';
 function textoAcum(){
   const usados = ACUM.usados.map(u=>`${abrev(u.mes)} ${estadoMes(u).curto} ✓`);
   const falta = ACUM.faltando.map(f=>`<span class="inc">${abrev(f.mes)} sem dado: incompleto</span>`);
   return `Acumulado do trimestre (SV): ${periodoAcum}` + (usados.length||falta.length ? ' · ' + usados.concat(falta).join(' · ') : '')
-    + (PREVIA.length ? ` · <span class="inc" title="${esc(ACUM.usados.filter(u=>!u.final).map(u=>estadoMes(u).longo).join(' · '))}">provisório</span>` : '');
+    + (PREVIA.length || PROV.length ? ` · <span class="inc" title="${esc(motivosProv())}">provisório</span>` : '');
 }
 if (!SEMCALC) $('acum').innerHTML = textoAcum();
 /* rodapé: origem dos dados (API ou base embutida) e o corte */
@@ -3508,7 +3722,7 @@ $('rod').textContent = 'Fonte: ' + (DADOS.meta.origem==='api' ? 'API (SAP Datasp
   + (DADOS.meta.simulado ? ' · DADOS SIMULADOS' : '') + (AJ.ativo ? ' · ajustes do admin' : '')
   + (AJ.erroPublicado ? ' · ajustes.json publicado ilegível (ignorado)' : '')
   + (AVISOS_AJ.length ? ` · ${AVISOS_AJ.length} ${AVISOS_AJ.length===1?'valor inválido ignorado':'valores inválidos ignorados'} nos ajustes (ver Regras > Dados e alertas)` : '')
-  + (PREVIA.length ? ` · acumulado do SV provisório: ${listaPrevia()} em prévia (até o fechamento do flash)` : '');
+  + (rodapeProv() ? ` · ${rodapeProv()}` : '');
 $('rodpts').textContent = DADOS.meta.fechamento
   ? `Fechamento de ${MESES[MES].toLowerCase()}: Real do mês inteiro, sem Online; o +${R.bonusConfronto} dos confrontos do mês já entra. O % é truncado, nunca arredondado.`
   : `Pontos são a posição atual sobre Real + Online e mudam até o fechamento do mês; o +${R.bonusConfronto} do confronto só entra no fechamento. O % é truncado, nunca arredondado.`;
@@ -3577,10 +3791,16 @@ const segTxt = (r)=> segsDe(r).join(' ');
 const CK='<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
 const UP='<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg>';
 const incompleto = (r)=> r.cargo==='SV' && r.acumuladoIncompleto && r.acumuladoIncompleto.length>0;
+/* acumulado PROVISÓRIO: um mês fechado perdeu a fonte de um pilar e o que falta só pode somar pontos (0 a 5 por SV) */
+const provisorio = (r)=> r.cargo==='SV' && r.acumuladoProvisorio && r.acumuladoProvisorio.length>0;
 function statusDe(r){
   if(incompleto(r)) return { pill:`<span class="pill no">-</span>`, cls:'', micro:`Acumulado incompleto: falta ${r.acumuladoIncompleto.map(m=>MESES[m].toLowerCase()).join(', ')}` };
   const vol = r.volume.atingido, lim = R.premiadas[r.cargo][r.canal], min = R.gatilhoPontos[r.cargo];
   if(!vol) return { pill:`<span class="pill no">-</span>`, cls:'', micro: r.volume.pct===null ? 'Refrigerantes sem dado para calcular' : `Refrigerantes em ${r.volume.pctTexto}: precisa de ${R.gatilhoVolumePct}%` };
+  /* quem não bate o gatilho de pontos com um mês provisório não leva '-': o '-' diria que a pessoa não fez. O selo é
+     do motor (R.status.incompleto) e quem JÁ bate o gatilho mantém a posição oficial, porque o que falta só soma. */
+  if(r.status===R.status.incompleto) return { pill:`<span class="pill no">${esc(R.status.incompleto)}</span>`, cls:'',
+    micro:`Faltam ${min-r.gatilhoPontos.valor} pontos para o mínimo de ${min}, e o acumulado está ${esc(textoProvisorioCurto(PROV, pilarProv()))}: o que falta só pode somar` };
   if(!r.gatilhoPontos.atingido) return { pill:`<span class="pill no">-</span>`, cls:'', micro:`Faltam ${min-r.gatilhoPontos.valor} pontos para o mínimo de ${min}` };
   if(r.premiada) return { pill:`<span class="pill tot">${CK}${R.status.dentro}</span>`, cls:'tot', micro:`Dentro das ${lim} premiadas` };
   const f=r.posicao-lim;
@@ -3719,6 +3939,9 @@ function celulas(r){
   });
   return h;
 }
+/* marca ao lado do total do SV: 'incompleto' (mês fechado inteiro faltando) ou 'provisório' (mês em prévia
+   ou com um pilar sem fonte). A palavra do provisório vem do adaptador (etiquetaProvisorio). */
+const marcaTot = (r)=> incompleto(r) ? 'incompleto' : provisorio(r) ? etiquetaProvisorio() : '';
 function linha(r){
   const vol = r.volume.atingido, s = statusDe(r), sv = r.cargo==='SV';
   const nome = sv ? `<button class="rbtn" data-sv="${esc(r.nome)}" aria-label="Ver a mesa do ${esc(r.nome)}">${esc(r.nome)}${CHEV}</button>` : `<button class="rbtn" data-rota="${esc(r.id)}" aria-label="Ver detalhe da ${esc(r.nome)}">${esc(r.id)}${CHEV}</button>`;
@@ -3726,7 +3949,7 @@ function linha(r){
   return `<div class="trow ${s.cls}" style="grid-template-columns:${GRID}"><div class="rk${r.elegivel?'':' fora'}">${r.posTela||'–'}</div>
     <div class="rt">${nome}${segsTag(r)}${trocaTag(r)}</div>
     <div class="rf ${vol?'ok':''}">${r.volume.pctTexto}</div>${celulas(r)}
-    <div class="tp">${tot}${incompleto(r)?'<span class="na"> incompleto</span>':''}</div><div class="stc">${s.pill}</div></div>`;
+    <div class="tp${marcaTot(r)?' mk':''}">${tot}${marcaTot(r)?`<span class="na">${esc(marcaTot(r))}</span>`:''}</div><div class="stc">${s.pill}</div></div>`;
 }
 /* ---------- supervisão por gerência ---------- */
 const SPAG = { n:1 };
@@ -3741,7 +3964,7 @@ function renderSup(){
   $('saviso').innerHTML = (MES===10 ? `<span class="tag" style="background:#0a2a6e;color:#cfe0ff;border-color:#1d7bff">Em outubro o teto do mês é ${5*R.faixas[0].pontos+R.bonusConfronto} pontos e o gatilho do SV é ${R.gatilhoPontos.SV} acumulados</span>` : '')
     + (MES>10 ? ` <span class="tag" style="background:#0a2a6e;color:#cfe0ff;border-color:#1d7bff">Total e % Refri: acumulado ${periodoAcum}</span>` : '')
     + (ACUM.faltando.length ? ` <span class="tag">Acumulado incompleto: falta ${ACUM.faltando.map(f=>MESES[f.mes].toLowerCase()).join(', ')}</span>` : '')
-    + tagPrevia();
+    + tagProv();
   $('srows').innerHTML = fatia.length ? fatia.map(linha).join('') : `<div class="vazio">Nenhuma supervisão encontrada neste filtro.</div>`;
   $('spinfo').textContent = base.length ? `${ini+1} a ${ini+fatia.length} de ${base.length} supervisões` : '0 supervisões';
   let nums=[]; for(let i=1;i<=pages;i++){ if(i===1||i===pages||Math.abs(i-SPAG.n)<=1) nums.push(i); else if(nums[nums.length-1]!=='…') nums.push('…'); }
@@ -3896,9 +4119,10 @@ function renderRank(){
   const svs = SVS.filter(p=>p.canal===st.canal && naGer(p)).sort(ordenaRanking);
   const suf = st.canal + (st.canal==='Segmentada' ? ' (Mini e Mod)' : '') + (st.gc!=='Todas' ? ' · '+st.gc : '');
   $('rk-rt-tt').textContent = `Rotas · ${suf} · ${rts.length} ${rts.length===1?'rota':'rotas'}`;
-  $('rk-sv-tt').textContent = `Supervisões · ${suf} · ${svs.length}` + (MES>10 ? ` · acumulado ${periodoAcum}` : '') + (ACUM.faltando.length ? ' · incompleto' : '')
-    + (PREVIA.length ? ' · provisório' : '');
-  $('rk-sv-pv').innerHTML = tagPrevia(true);   // o título já diz "provisório": aqui só o mês, para caber no print
+  /* o " · provisório" saiu do título (etapa 36B): quem diz isso agora é a etiqueta, que nomeia o mês. Com
+     Segmentada ou com gerência filtrada o título e a etiqueta não cabiam na mesma linha e a barra estourava. */
+  $('rk-sv-tt').textContent = `Supervisões · ${suf} · ${svs.length}` + (MES>10 ? ` · acumulado ${periodoAcum}` : '') + (ACUM.faltando.length ? ' · incompleto' : '');
+  $('rk-sv-pv').innerHTML = tagProv(true);
   $('rk-rt-h').innerHTML = RKCAB('Rota'); $('rk-sv-h').innerHTML = RKCAB('Supervisão');
   $('rk-rt').innerHTML = listaRk(rts, R.premiadas.RT[st.canal], false);
   $('rk-sv').innerHTML = listaRk(svs, R.premiadas.SV[st.canal], true);
@@ -4206,6 +4430,7 @@ const SEC = [
   ${T(['Situação','Status'],[
     [`Refrigerantes abaixo de ${pctTxt(R.gatilhoVolumePct)}%`,'<span class="pill no">-</span>'],
     ['Volume atingido, pontos abaixo do mínimo','<span class="pill no">-</span>'],
+    [`Volume atingido, pontos abaixo do mínimo e um mês fechado sem a fonte de um pilar`,`<span class="pill no">${esc(R.status.incompleto)}</span>`],
     ['Volume e pontos atingidos, fora das posições premiadas',`<span class="pill bat">${UP}${R.status.fora}</span>`],
     ['Volume e pontos atingidos, dentro das posições premiadas',`<span class="pill tot">${CK}${R.status.dentro}</span>`]])}
   <p>Rankings separados por cargo e canal. Desempate (confronto e ranking): maior % de Refrigerantes.</p>` },
@@ -4244,6 +4469,14 @@ const SEC = [
     ${(RES.trocas||[]).length ? `<h3>Troca de apuração entre supervisões (${RES.trocas.length})</h3>
     <p>Ajuste manual do Back Office: num mês declarado, o resultado mensal de duas supervisões do mesmo canal muda de dono. A troca é feita <b>depois</b> de o mês estar apurado — os confrontos são decididos com os dados verdadeiros, e nenhum adversário muda de resultado — e <b>antes</b> da soma do trimestre e do ranking. Os valores das rotas não mudam.</p>
     ${T(['Troca','Estado','Motivo, quem pediu, quem autorizou e quando'], linhasDasTrocas(RES.trocas).map(t=>[esc(t.titulo), esc(t.estado), esc(t.detalhe||'—')]))}` : ''}
+    ${PILAR_INC.length ? `<h3>Pilar sem fonte num mês fechado (${PILAR_INC.length})</h3>
+    <p>O arquivo das missões é de <b>um mês só</b> e não congela com o fechamento: desde 12/2026 o realizado do pilar
+    fica guardado no snapshot do mês fechado (<code>fechado/AAAAMM.json</code>). Mês fechado sem esse bloco fica com o
+    pilar <b>indisponível</b> — ele não pontua e <b>não vira zero</b> — e o mês continua somando os pilares de volume
+    que tem, com o teto menor. O acumulado do trimestre do Supervisor fica <b>provisório</b> e a <b>ordem do ranking
+    pode mudar</b> quando o dado voltar; quem já bate o gatilho de pontos <b>mantém a posição oficial</b>, porque o que
+    falta só pode somar (decisão da IM em 04/12/2026).</p>
+    ${T(['Mês e pilar','O que falta e o que isso muda'], linhasDoPilarIncompleto(PILAR_INC).map(l=>[esc(l.titulo), esc(l.detalhe)]))}` : ''}
     ${MES>10 ? `<p><b>Acumulado do trimestre (SV):</b> ${periodoAcum}. Meses fechados usados: ${ACUM.usados.map(u=>esc(u.rotulo)+' — '+esc(estadoMes(u).longo)).join('; ')||'nenhum'}${ACUM.faltando.length?'. <b>Incompleto:</b> '+ACUM.faltando.map(f=>esc(f.motivo)).join('; '):''}. Cada mês é calculado com os pilares, o canal e os confrontos daquele mês; nos meses fechados não há Online.${PREVIA.length?' <b>O acumulado é provisório</b> enquanto '+esc(listaPrevia())+' estiver em prévia: o fechamento oficial sai depois do fechamento do flash de vendas (decisão de 04/11/2026), marcado pelo Back Office na Administração.':''}</p>` : ''}
     ${api ? T(['Medida da API','Uso no painel'],[
       ['meta (META_VOLUME da rota)','Meta do mês do pilar'],

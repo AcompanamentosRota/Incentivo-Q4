@@ -77,6 +77,8 @@ button{background:none;border:0;cursor:pointer}
 .panel{flex:1;min-height:0;background:var(--panel);border:1.5px solid rgba(228,0,43,.55);border-radius:22px;box-shadow:0 0 0 1px rgba(255,255,255,.04),0 18px 50px rgba(0,0,0,.5),0 0 40px rgba(228,0,43,.14);display:flex;flex-direction:column;overflow:hidden}
 .ptitle{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700}
 .tag{display:inline-flex;align-items:center;gap:8px;background:#3a2a00;color:#ffe29a;border:1px solid #a47500;border-radius:8px;font-size:17px;font-weight:600;padding:2px 12px}
+/* variante estreita: só a etiqueta do Ranking, que divide uma barra de meia largura com o título */
+.tag.sm{font-size:15px;padding:1px 10px;white-space:nowrap}
 .cols{display:grid;grid-template-columns:80px 250px 170px repeat(5,148px) 120px 1fr;align-items:center}
 .thead{height:50px;flex:none;border-bottom:2px solid rgba(255,255,255,.22);font-size:17px;font-weight:600;color:#d8dbe2;line-height:1.15;background:rgba(255,255,255,.03)}
 .thead>div{padding:0 10px}
@@ -308,6 +310,11 @@ button{background:none;border:0;cursor:pointer}
 .g3{--gc:#ffc84a;--gf:#3a2800;--gt:rgba(255,200,74,.09)}.g4{--gc:#1a5fd0;--gt:rgba(29,123,255,.10)}
 .g5{--gc:#6a3fc8;--gt:rgba(123,63,228,.11)}
 .tt{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700}
+/* Ranking: os dois quadros dividem a largura, então a barra de título tem metade do espaço das outras
+   abas. Com Segmentada e com gerência filtrada o título e a etiqueta disputavam a mesma linha e a barra
+   estourava (já estourava na main, com a etiqueta antiga). 20 px põe as duas numa linha só em todas as
+   combinações de canal e gerência, sem cortar texto. */
+#v-rank .tt{font-size:20px}
 .kp{display:flex;gap:22px;font-size:18px;font-weight:600;color:var(--muted)}.kp b{font-weight:600;font-size:22px;color:#fff;margin-right:6px;letter-spacing:-.01em}.kp .g b{color:#7dffa0}
 .th{display:grid;flex:none;grid-template-rows:34px 28px;border-bottom:2px solid rgba(255,255,255,.3)}
 .hh{grid-row:1 / span 2;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:calc(var(--tf) + 1px);font-weight:600;line-height:1.15;background:rgba(255,255,255,.05);text-align:center;padding:0 4px}
@@ -332,6 +339,11 @@ button{background:none;border:0;cursor:pointer}
 .trow .b{font-weight:600}.trow .m{color:var(--muted)}.trow .ok{color:#7dffa0}
 .trow .na{font-size:calc(var(--tf) - 2px);font-weight:500;color:var(--muted)}
 .trow .tp{font-weight:600;font-size:calc(var(--tf) + 4px);justify-content:center;padding:0}.trow .tp.dash{color:#9aa0ad}
+/* etapa 36B: a marca do total ('provisório' / 'incompleto') não cabia ao lado do número e estourava a
+   célula em toda linha. Ela desce para a segunda linha DENTRO da célula — o número fica do mesmo
+   tamanho, o GRID não muda e a palavra ainda ganha 1 px de fonte. */
+.trow .tp.mk{flex-direction:column;justify-content:center;line-height:1.05}
+.trow .tp.mk .na{font-size:calc(var(--tf) - 1px);line-height:1.05}
 .trow .stc{justify-content:flex-start;padding-left:8px}
 .trow .chip{min-width:24px;padding:0 4px;font-size:calc(var(--tf) - 1px);line-height:18px}
 .trow .stc .pill{font-size:16px;line-height:22px;padding:0 10px 0 7px}
@@ -605,7 +617,7 @@ const SEMCALC = DADOS.meta.semCalculo; // mês sem pilares, API fora do Q4 ou ba
 PADRAO.coringas = coringasDe(CONFIG, MES);
 aplicarCoringas(AJ.ativo, CONFIG, MES);
 const {entrada, notasRefri} = SEMCALC ? { entrada:null, notasRefri:[] } : montarEntrada(DADOS, CONFIG, AJ.ativo && AJ.ativo.confrontos, AJ.ativo && AJ.ativo.trocasSV);
-const RES = SEMCALC ? { pessoas:[], ranking:{}, confrontos:[], trocas:[], alertas:[], mesesIncompletos:[] } : M.calcular(entrada);
+const RES = SEMCALC ? { pessoas:[], ranking:{}, confrontos:[], trocas:[], alertas:[], mesesIncompletos:[], mesesPilarIncompleto:[] } : M.calcular(entrada);
 const REFRI_CAT = !!DADOS.meta.refriCategoria, REFRI_COMP = componentesRefri(DADOS, CONFIG); // categoria do SAC ou soma provisória
 // Missões Guiadas do mês (meta por rota, missões somadas e o que faltou): tudo vem do adaptador, nada é decidido aqui
 const MISS = estadoMissoes(DADOS, CONFIG, MES);
@@ -676,14 +688,28 @@ const periodoAcum = 'out' + (MES>10 ? '–'+abrev(MES) : '');
    acumulado do trimestre do SV que o usa é provisório. Só o rótulo muda: o cálculo é todo do motor. */
 const PREVIA = ACUM.previa || ACUM.usados.filter(u=>!u.final).map(u=>u.mes);
 const estadoMes = (u)=> u.estado || { previa:!u.final, curto:u.final?'oficial':'prévia', longo:u.final?'Oficial':'Prévia (pode mudar até o fechamento do flash)' };
+/* mês fechado em que um PILAR perdeu a fonte (hoje: Missões Guiadas de um mês sem o bloco no snapshot — decisão da IM
+   em 04/12/2026). O mês continua somando o volume que tem e o acumulado do SV fica PROVISÓRIO: o que falta só pode
+   somar pontos, então a ORDEM do ranking pode mudar quando o dado voltar. Todos os textos saem do adaptador. */
+const PILAR_INC = RES.mesesPilarIncompleto || [];
+const PROV = PILAR_INC.map(x=>x.mes);
+/* Etiqueta, cabeçalho e rodapé são de UMA linha e já vêm cheios: os DOIS motivos de acumulado provisório (mês
+   fechado em prévia e mês com um pilar sem fonte) saem do adaptador numa cláusula só, que nomeia o mês uma vez;
+   os motivos por extenso ficam no title. Nenhum texto é escrito aqui. */
+const pilarProv = ()=> PILAR_INC[0] && PILAR_INC[0].pilar;
+const motivosProv = ()=> ACUM.usados.filter(u=>!u.final).map(u=>estadoMes(u).longo)
+  .concat(linhasDoPilarIncompleto(PILAR_INC).map(l=>l.titulo+' — '+l.detalhe)).join(' · ');
+const tagProv = (curto)=> {
+  const t = rotuloProvisorio(PREVIA, PROV, pilarProv(), curto);   // curto: Ranking, onde a barra do título é estreita
+  return t ? ` <span class="tag${curto?' sm':''}" title="${esc(motivosProv())}">${esc(t)}</span>` : '';
+};
+const rodapeProv = ()=> textoRodapeProvisorio(PREVIA, PROV, pilarProv());
 const listaPrevia = ()=> PREVIA.map(m=>MESES[m].toLowerCase()).join(', ');
-const tagPrevia = (curto)=> PREVIA.length
-  ? ` <span class="tag" title="Mês fechado em prévia: os números mudam até o fechamento do flash de vendas (notas canceladas e retornadas). O acumulado do trimestre do SV é provisório até lá; quem sela é o Back Office, na Administração.">${curto ? '' : 'Acumulado provisório: '}${listaPrevia()} em prévia</span>` : '';
 function textoAcum(){
   const usados = ACUM.usados.map(u=>`${abrev(u.mes)} ${estadoMes(u).curto} ✓`);
   const falta = ACUM.faltando.map(f=>`<span class="inc">${abrev(f.mes)} sem dado: incompleto</span>`);
   return `Acumulado do trimestre (SV): ${periodoAcum}` + (usados.length||falta.length ? ' · ' + usados.concat(falta).join(' · ') : '')
-    + (PREVIA.length ? ` · <span class="inc" title="${esc(ACUM.usados.filter(u=>!u.final).map(u=>estadoMes(u).longo).join(' · '))}">provisório</span>` : '');
+    + (PREVIA.length || PROV.length ? ` · <span class="inc" title="${esc(motivosProv())}">provisório</span>` : '');
 }
 if (!SEMCALC) $('acum').innerHTML = textoAcum();
 /* rodapé: origem dos dados (API ou base embutida) e o corte */
@@ -691,7 +717,7 @@ $('rod').textContent = 'Fonte: ' + (DADOS.meta.origem==='api' ? 'API (SAP Datasp
   + (DADOS.meta.simulado ? ' · DADOS SIMULADOS' : '') + (AJ.ativo ? ' · ajustes do admin' : '')
   + (AJ.erroPublicado ? ' · ajustes.json publicado ilegível (ignorado)' : '')
   + (AVISOS_AJ.length ? ` · ${AVISOS_AJ.length} ${AVISOS_AJ.length===1?'valor inválido ignorado':'valores inválidos ignorados'} nos ajustes (ver Regras > Dados e alertas)` : '')
-  + (PREVIA.length ? ` · acumulado do SV provisório: ${listaPrevia()} em prévia (até o fechamento do flash)` : '');
+  + (rodapeProv() ? ` · ${rodapeProv()}` : '');
 $('rodpts').textContent = DADOS.meta.fechamento
   ? `Fechamento de ${MESES[MES].toLowerCase()}: Real do mês inteiro, sem Online; o +${R.bonusConfronto} dos confrontos do mês já entra. O % é truncado, nunca arredondado.`
   : `Pontos são a posição atual sobre Real + Online e mudam até o fechamento do mês; o +${R.bonusConfronto} do confronto só entra no fechamento. O % é truncado, nunca arredondado.`;
@@ -760,10 +786,16 @@ const segTxt = (r)=> segsDe(r).join(' ');
 const CK='<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
 const UP='<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg>';
 const incompleto = (r)=> r.cargo==='SV' && r.acumuladoIncompleto && r.acumuladoIncompleto.length>0;
+/* acumulado PROVISÓRIO: um mês fechado perdeu a fonte de um pilar e o que falta só pode somar pontos (0 a 5 por SV) */
+const provisorio = (r)=> r.cargo==='SV' && r.acumuladoProvisorio && r.acumuladoProvisorio.length>0;
 function statusDe(r){
   if(incompleto(r)) return { pill:`<span class="pill no">-</span>`, cls:'', micro:`Acumulado incompleto: falta ${r.acumuladoIncompleto.map(m=>MESES[m].toLowerCase()).join(', ')}` };
   const vol = r.volume.atingido, lim = R.premiadas[r.cargo][r.canal], min = R.gatilhoPontos[r.cargo];
   if(!vol) return { pill:`<span class="pill no">-</span>`, cls:'', micro: r.volume.pct===null ? 'Refrigerantes sem dado para calcular' : `Refrigerantes em ${r.volume.pctTexto}: precisa de ${R.gatilhoVolumePct}%` };
+  /* quem não bate o gatilho de pontos com um mês provisório não leva '-': o '-' diria que a pessoa não fez. O selo é
+     do motor (R.status.incompleto) e quem JÁ bate o gatilho mantém a posição oficial, porque o que falta só soma. */
+  if(r.status===R.status.incompleto) return { pill:`<span class="pill no">${esc(R.status.incompleto)}</span>`, cls:'',
+    micro:`Faltam ${min-r.gatilhoPontos.valor} pontos para o mínimo de ${min}, e o acumulado está ${esc(textoProvisorioCurto(PROV, pilarProv()))}: o que falta só pode somar` };
   if(!r.gatilhoPontos.atingido) return { pill:`<span class="pill no">-</span>`, cls:'', micro:`Faltam ${min-r.gatilhoPontos.valor} pontos para o mínimo de ${min}` };
   if(r.premiada) return { pill:`<span class="pill tot">${CK}${R.status.dentro}</span>`, cls:'tot', micro:`Dentro das ${lim} premiadas` };
   const f=r.posicao-lim;
@@ -902,6 +934,9 @@ function celulas(r){
   });
   return h;
 }
+/* marca ao lado do total do SV: 'incompleto' (mês fechado inteiro faltando) ou 'provisório' (mês em prévia
+   ou com um pilar sem fonte). A palavra do provisório vem do adaptador (etiquetaProvisorio). */
+const marcaTot = (r)=> incompleto(r) ? 'incompleto' : provisorio(r) ? etiquetaProvisorio() : '';
 function linha(r){
   const vol = r.volume.atingido, s = statusDe(r), sv = r.cargo==='SV';
   const nome = sv ? `<button class="rbtn" data-sv="${esc(r.nome)}" aria-label="Ver a mesa do ${esc(r.nome)}">${esc(r.nome)}${CHEV}</button>` : `<button class="rbtn" data-rota="${esc(r.id)}" aria-label="Ver detalhe da ${esc(r.nome)}">${esc(r.id)}${CHEV}</button>`;
@@ -909,7 +944,7 @@ function linha(r){
   return `<div class="trow ${s.cls}" style="grid-template-columns:${GRID}"><div class="rk${r.elegivel?'':' fora'}">${r.posTela||'–'}</div>
     <div class="rt">${nome}${segsTag(r)}${trocaTag(r)}</div>
     <div class="rf ${vol?'ok':''}">${r.volume.pctTexto}</div>${celulas(r)}
-    <div class="tp">${tot}${incompleto(r)?'<span class="na"> incompleto</span>':''}</div><div class="stc">${s.pill}</div></div>`;
+    <div class="tp${marcaTot(r)?' mk':''}">${tot}${marcaTot(r)?`<span class="na">${esc(marcaTot(r))}</span>`:''}</div><div class="stc">${s.pill}</div></div>`;
 }
 /* ---------- supervisão por gerência ---------- */
 const SPAG = { n:1 };
@@ -924,7 +959,7 @@ function renderSup(){
   $('saviso').innerHTML = (MES===10 ? `<span class="tag" style="background:#0a2a6e;color:#cfe0ff;border-color:#1d7bff">Em outubro o teto do mês é ${5*R.faixas[0].pontos+R.bonusConfronto} pontos e o gatilho do SV é ${R.gatilhoPontos.SV} acumulados</span>` : '')
     + (MES>10 ? ` <span class="tag" style="background:#0a2a6e;color:#cfe0ff;border-color:#1d7bff">Total e % Refri: acumulado ${periodoAcum}</span>` : '')
     + (ACUM.faltando.length ? ` <span class="tag">Acumulado incompleto: falta ${ACUM.faltando.map(f=>MESES[f.mes].toLowerCase()).join(', ')}</span>` : '')
-    + tagPrevia();
+    + tagProv();
   $('srows').innerHTML = fatia.length ? fatia.map(linha).join('') : `<div class="vazio">Nenhuma supervisão encontrada neste filtro.</div>`;
   $('spinfo').textContent = base.length ? `${ini+1} a ${ini+fatia.length} de ${base.length} supervisões` : '0 supervisões';
   let nums=[]; for(let i=1;i<=pages;i++){ if(i===1||i===pages||Math.abs(i-SPAG.n)<=1) nums.push(i); else if(nums[nums.length-1]!=='…') nums.push('…'); }
@@ -1079,9 +1114,10 @@ function renderRank(){
   const svs = SVS.filter(p=>p.canal===st.canal && naGer(p)).sort(ordenaRanking);
   const suf = st.canal + (st.canal==='Segmentada' ? ' (Mini e Mod)' : '') + (st.gc!=='Todas' ? ' · '+st.gc : '');
   $('rk-rt-tt').textContent = `Rotas · ${suf} · ${rts.length} ${rts.length===1?'rota':'rotas'}`;
-  $('rk-sv-tt').textContent = `Supervisões · ${suf} · ${svs.length}` + (MES>10 ? ` · acumulado ${periodoAcum}` : '') + (ACUM.faltando.length ? ' · incompleto' : '')
-    + (PREVIA.length ? ' · provisório' : '');
-  $('rk-sv-pv').innerHTML = tagPrevia(true);   // o título já diz "provisório": aqui só o mês, para caber no print
+  /* o " · provisório" saiu do título (etapa 36B): quem diz isso agora é a etiqueta, que nomeia o mês. Com
+     Segmentada ou com gerência filtrada o título e a etiqueta não cabiam na mesma linha e a barra estourava. */
+  $('rk-sv-tt').textContent = `Supervisões · ${suf} · ${svs.length}` + (MES>10 ? ` · acumulado ${periodoAcum}` : '') + (ACUM.faltando.length ? ' · incompleto' : '');
+  $('rk-sv-pv').innerHTML = tagProv(true);
   $('rk-rt-h').innerHTML = RKCAB('Rota'); $('rk-sv-h').innerHTML = RKCAB('Supervisão');
   $('rk-rt').innerHTML = listaRk(rts, R.premiadas.RT[st.canal], false);
   $('rk-sv').innerHTML = listaRk(svs, R.premiadas.SV[st.canal], true);
@@ -1389,6 +1425,7 @@ const SEC = [
   ${T(['Situação','Status'],[
     [`Refrigerantes abaixo de ${pctTxt(R.gatilhoVolumePct)}%`,'<span class="pill no">-</span>'],
     ['Volume atingido, pontos abaixo do mínimo','<span class="pill no">-</span>'],
+    [`Volume atingido, pontos abaixo do mínimo e um mês fechado sem a fonte de um pilar`,`<span class="pill no">${esc(R.status.incompleto)}</span>`],
     ['Volume e pontos atingidos, fora das posições premiadas',`<span class="pill bat">${UP}${R.status.fora}</span>`],
     ['Volume e pontos atingidos, dentro das posições premiadas',`<span class="pill tot">${CK}${R.status.dentro}</span>`]])}
   <p>Rankings separados por cargo e canal. Desempate (confronto e ranking): maior % de Refrigerantes.</p>` },
@@ -1427,6 +1464,14 @@ const SEC = [
     ${(RES.trocas||[]).length ? `<h3>Troca de apuração entre supervisões (${RES.trocas.length})</h3>
     <p>Ajuste manual do Back Office: num mês declarado, o resultado mensal de duas supervisões do mesmo canal muda de dono. A troca é feita <b>depois</b> de o mês estar apurado — os confrontos são decididos com os dados verdadeiros, e nenhum adversário muda de resultado — e <b>antes</b> da soma do trimestre e do ranking. Os valores das rotas não mudam.</p>
     ${T(['Troca','Estado','Motivo, quem pediu, quem autorizou e quando'], linhasDasTrocas(RES.trocas).map(t=>[esc(t.titulo), esc(t.estado), esc(t.detalhe||'—')]))}` : ''}
+    ${PILAR_INC.length ? `<h3>Pilar sem fonte num mês fechado (${PILAR_INC.length})</h3>
+    <p>O arquivo das missões é de <b>um mês só</b> e não congela com o fechamento: desde 12/2026 o realizado do pilar
+    fica guardado no snapshot do mês fechado (<code>fechado/AAAAMM.json</code>). Mês fechado sem esse bloco fica com o
+    pilar <b>indisponível</b> — ele não pontua e <b>não vira zero</b> — e o mês continua somando os pilares de volume
+    que tem, com o teto menor. O acumulado do trimestre do Supervisor fica <b>provisório</b> e a <b>ordem do ranking
+    pode mudar</b> quando o dado voltar; quem já bate o gatilho de pontos <b>mantém a posição oficial</b>, porque o que
+    falta só pode somar (decisão da IM em 04/12/2026).</p>
+    ${T(['Mês e pilar','O que falta e o que isso muda'], linhasDoPilarIncompleto(PILAR_INC).map(l=>[esc(l.titulo), esc(l.detalhe)]))}` : ''}
     ${MES>10 ? `<p><b>Acumulado do trimestre (SV):</b> ${periodoAcum}. Meses fechados usados: ${ACUM.usados.map(u=>esc(u.rotulo)+' — '+esc(estadoMes(u).longo)).join('; ')||'nenhum'}${ACUM.faltando.length?'. <b>Incompleto:</b> '+ACUM.faltando.map(f=>esc(f.motivo)).join('; '):''}. Cada mês é calculado com os pilares, o canal e os confrontos daquele mês; nos meses fechados não há Online.${PREVIA.length?' <b>O acumulado é provisório</b> enquanto '+esc(listaPrevia())+' estiver em prévia: o fechamento oficial sai depois do fechamento do flash de vendas (decisão de 04/11/2026), marcado pelo Back Office na Administração.':''}</p>` : ''}
     ${api ? T(['Medida da API','Uso no painel'],[
       ['meta (META_VOLUME da rota)','Meta do mês do pilar'],

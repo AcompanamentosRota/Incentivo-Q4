@@ -375,7 +375,7 @@ const BASE_V = { ...BASE, rotas: [
 ] };
 /* Missões Guiadas (fixture sintética, nomes fictícios): duas missões contam e a terceira não. Na configuração dos
  * testes um dos nomes vai sem acento e em maiúsculas, para exercitar a comparação normalizada. */
-const MISSOES_NOV = { missoes: [
+const MISSOES_NOV = { anomes: '202611', missoes: [
   { codigo: '901', nome: 'Missão Família', realizado: 10, rotas: { N1: 6, N2: 4, N3: 0 } },
   { codigo: '902', nome: 'Traga Alguém', realizado: 11, rotas: { N1: 4, N2: 7 } },
   { codigo: '903', nome: 'Combo Da Semana', realizado: 150, rotas: { N1: 50, N2: 50, N3: 50 } }, // não conta
@@ -669,8 +669,9 @@ const GER_PX = { rotas: [
                             retornaveis: b(100, 100, 0, 4), refrigerantes: b(1000, 1000, 0, 40) }),
 ] };
 const itemPx = (anomes, rotulo) => ({ anomes, rotulo, arquivo: `fechado/${anomes}.json`, gerado_em: '2026-12-02T18:46:02', fechamento_final: true });
-const fechadoPx = (anomes, rotulo) => ({ ...itemPx(anomes, rotulo), atualizado_em: '2026-12-02T18:45:10', simulado: false,
+const fechadoPx = (anomes, rotulo, missoes) => ({ ...itemPx(anomes, rotulo), atualizado_em: '2026-12-02T18:45:10', simulado: false,
   campos: ['rota', 'gerencia', 'supervisao', 'produtos'], campos_produto: ['meta', 'realizado'],
+  ...(missoes ? { missoes } : {}),   // bloco das Missões do mês (desde 12/2026); snapshot antigo não o tem
   rotas: GER_PX.rotas.map((r) => [r.id, 'PX', r.supervisao, Object.fromEntries(Object.entries(r.produtos).map(([k, x]) => [k, [x.meta, x.realizado]]))]) });
 const apiPx = (anomes, rotulo, fechados, extras = []) => {
   const arquivos = { 'gerencias/PX.json': GER_PX, 'index.json': {
@@ -678,14 +679,14 @@ const apiPx = (anomes, rotulo, fechados, extras = []) => {
     mes_referencia: { anomes, rotulo, fechamento: false },
     produtos: ['sucos', 'powerade', 'sabores', 'retornaveis', 'individuais', 'refrigerantes'].concat(extras).map((id) => ({ id, nome: id })),
     gerencias: [{ id: 'PX', nome: 'Gerência Px', arquivo: 'gerencias/PX.json' }], fechados: fechados.map(([a, r]) => itemPx(a, r)) } };
-  fechados.forEach(([a, r]) => { arquivos[`fechado/${a}.json`] = fechadoPx(a, r); });
+  fechados.forEach(([a, r, mis]) => { arquivos[`fechado/${a}.json`] = fechadoPx(a, r, mis); });
   return arquivos;
 };
 const OUT_PX = ['202610', 'Outubro/26'], NOV_PX = ['202611', 'Novembro/26'];
 // Coringas FICTÍCIOS, só nos testes (os de dezembro ainda não foram decididos pelo Back Office): sempre nas posições 4 e 5
 const CORINGAS_TESTE = { Mista: ['Volume Sucos', 'Volume Powerade'], Segmentada: ['Volume Sucos', 'Volume Retornáveis'] };
 // Missões Guiadas das rotas Px (fixture sintética, nomes fictícios): as duas primeiras contam, a terceira não
-const MISSOES_PX = { missoes: [
+const MISSOES_PX = { anomes: '202611', missoes: [
   { codigo: '901', nome: 'Missão Família', realizado: 21, rotas: { P1: 6, P2: 12, P3: 3 } },
   { codigo: '902', nome: 'Traga Alguém', realizado: 4, rotas: { P1: 4, P2: 0 } },
   { codigo: '903', nome: 'Combo Da Semana', realizado: 150, rotas: { P1: 50, P2: 50, P3: 50 } }, // não conta
@@ -1401,7 +1402,7 @@ test('status "Bateu!" (31/10/2026): a tela lê os textos de R.status e o HTML ge
   // classes da tela e chaves do motor não mudaram
   assert.match(tpl, /<span class="pill tot">\$\{CK\}/);
   assert.match(tpl, /<span class="pill bat">\$\{UP\}/);
-  assert.match(html, /status: \{ nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!' \}/);
+  assert.match(html, /status: \{ nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!', incompleto: 'Incompleto' \}/);
   assert.doesNotMatch(html, /No total/, 'rode python painel-q4/scripts/build.py');
 });
 
@@ -1654,9 +1655,13 @@ test('flash: a tela mostra prévia x oficial e o botão da Administração, sem 
   assert.match(tpl, /const estadoMes = \(u\)=> u\.estado \|\|/);
   assert.match(tpl, /const PREVIA = ACUM\.previa/);
   // provisório na Supervisão, no Ranking e no rodapé
-  assert.match(tpl, /\$\('rk-sv-pv'\)\.innerHTML = tagPrevia\(true\)/);
-  assert.match(tpl, /\+ tagPrevia\(\);/);
-  assert.match(tpl, /acumulado do SV provisório: \$\{listaPrevia\(\)\} em prévia/);
+  assert.match(tpl, /\$\('rk-sv-pv'\)\.innerHTML = tagProv\(true\);/);
+  assert.match(tpl, /\+ tagProv\(\);/);
+  assert.match(AM.rotuloProvisorio([10], []), /^Acumulado provisório: outubro em prévia$/);
+  // a cláusula do rodapé vem pronta do adaptador (textoRodapeProvisorio), para o rodapé continuar em UMA linha
+  assert.match(tpl, /const rodapeProv = \(\)=> textoRodapeProvisorio\(PREVIA, PROV,/);
+  assert.match(tpl, /\+ \(rodapeProv\(\) \? ` · \$\{rodapeProv\(\)\}` : ''\);/);
+  assert.match(AM.textoRodapeProvisorio([10], []), /acumulado do SV provisório: outubro em prévia/);
   // botão de duas vias na Administração, com confirmação e o aviso do PR
   assert.match(tpl, /data-flash="\$\{esc\(u\.anomes\)\}"/);
   assert.match(tpl, /Isto congela o resultado de \$\{nome\}/);
@@ -2292,7 +2297,7 @@ test('canal das rotas: o tópico abre sem o seletor de SV, com o texto recolhido
 // Fixtures sintéticas, com nomes de missão fictícios. A meta por rota e as missões que contam saem sempre da
 // configuração (CONFIG.missoesConfig ou ajustes.json), nunca do código; o cálculo é o do motor, como em todo pilar.
 const AM = require('../src/adapter.js');
-const ARQ_MIS = { missoes: [
+const ARQ_MIS = { anomes: '202611', missoes: [
   { codigo: '901', nome: 'Missão Família', realizado: 10, rotas: { P1: 6, P2: 4, P9: 3 } },
   { codigo: '902', nome: 'Traga Alguém', realizado: 7, rotas: { P1: 4, P2: 3, EVI: 2, EVM: 1, EVS: 0 } },
   { codigo: '903', nome: 'Combo Da Semana', realizado: 150, rotas: { P1: 50, P2: 50 } }, // não conta
@@ -2335,7 +2340,7 @@ test('missões: a configuração do mês manda — novembro tem meta 10 por rota
 
 test('missões: as faixas são as do motor — 8 de meta 10 não pontua, 9 vale 2, 10 vale 3 e 11 vale 5', async () => {
   for (const [real, pontos, pct] of [[8, 0, '80,0%'], [9, 2, '90,0%'], [10, 3, '100,0%'], [11, 5, '110,0%']]) {
-    const arq = { missoes: [{ codigo: '901', nome: 'Missão Família', realizado: real, rotas: { P1: real } }] };
+    const arq = { anomes: '202611', missoes: [{ codigo: '901', nome: 'Missão Família', realizado: real, rotas: { P1: real } }] };
     const cfg = cfgMissoesPx(JSON.parse(JSON.stringify(CONFIG)), 10, ['Missão Família']);
     const { res } = await calcularPx(cfg, apiMissoesPx(arq));
     const mg = pessoaDe(res, 'P1').pilares.find((p) => p.nome === 'Missões Guiadas');
@@ -2344,7 +2349,7 @@ test('missões: as faixas são as do motor — 8 de meta 10 não pontua, 9 vale 
 });
 
 test('missões: rota que não está no arquivo fica "sem dados" (real nulo, 0 pontos), sem virar zero', async () => {
-  const arq = { missoes: [{ codigo: '901', nome: 'Missão Família', realizado: 12, rotas: { P1: 12 } }] }; // sem P2 e P3
+  const arq = { anomes: '202611', missoes: [{ codigo: '901', nome: 'Missão Família', realizado: 12, rotas: { P1: 12 } }] }; // sem P2 e P3
   const cfg = cfgMissoesPx(JSON.parse(JSON.stringify(CONFIG)), 10, ['Missão Família']);
   const { d, res } = await calcularPx(cfg, apiMissoesPx(arq));
   const mg = (id) => pessoaDe(res, id).pilares.find((p) => p.nome === 'Missões Guiadas');
@@ -2812,7 +2817,7 @@ test('missões por cobertura: o missoes.json antigo (sem os campos novos) contin
   assert.deepEqual([mg.meta, mg.real, mg.online, mg.pctTexto, mg.pontos], [10, 10, 0, '100,0%', 3]);
   const est = AM.estadoMissoes(d, cfg, 11);
   assert.deepEqual([est.ok, est.temOnline, est.fonte, est.anomes, est.baseDeElegiveis, est.comparacao, est.acimaDosElegiveis],
-    [true, false, null, null, null, null, []]);
+    [true, false, null, '202611', null, null, []]);
 });
 
 test('missões por cobertura: estadoMissoes entrega base, comparação e rotas acima dos elegíveis — só apresentação', async () => {
@@ -3290,4 +3295,246 @@ test('Rota e SV: pontos, gatilhos e ranking idênticos antes e depois do bloco M
     p.volume.pct, p.gatilhoPontos.atingido, p.elegivel, p.posicao, p.status]);
   assert.deepEqual(resumo(depois), resumo(antes));
   assert.ok(resumo(antes).length > 0, 'a fixture tem gente para comparar');
+});
+
+/* ─────────── etapa 36: Missões Guiadas de um mês fechado (decisão da IM em 04/12/2026) ───────────
+ * O missoes.json é de UM MÊS SÓ e não congela com o fechamento: em 03/12/2026 a API virou para dezembro e o realizado
+ * de NOVEMBRO, já mês fechado, passou a ser lido do arquivo de dezembro. Daqui para frente o realizado do pilar fica
+ * no snapshot do mês fechado (bloco `missoes` do fechado/AAAAMM.json) e um mês fechado é lido DALI, nunca do arquivo
+ * do mês corrente. Mês fechado sem o bloco: o pilar fica "indisponível" (não pontua e NÃO vira zero), o mês continua
+ * somando os pilares de volume que tem e o acumulado do trimestre do SV fica PROVISÓRIO.
+ * Fixtures sintéticas (rotas Px, missões fictícias). */
+
+// as mesmas missões, com números DIFERENTES dos de MISSOES_PX: é como se vê de onde o número saiu
+const MIS_SNAP_NOV = { anomes: '202611', missoes: [
+  { codigo: '901', nome: 'Missão Família', realizado: 14, rotas: { P1: 9, P2: 5 } },
+  { codigo: '902', nome: 'Traga Alguém', realizado: 3, rotas: { P1: 2, P2: 1 } },
+] };
+// arquivo do mês CORRENTE (dezembro), com as mesmas missões de novembro e números bem maiores: se o acumulado de
+// novembro vier daqui, os pontos do pilar sobem e o teste quebra
+const MIS_DEZ_PARECE_NOV = { anomes: '202612', missoes: [
+  { codigo: '901', nome: 'Missão Família', realizado: 60, rotas: { P1: 30, P2: 30 } },
+  { codigo: '902', nome: 'Traga Alguém', realizado: 60, rotas: { P1: 30, P2: 30 } },
+] };
+const NOV_SNAP = ['202611', 'Novembro/26', MIS_SNAP_NOV];
+// dezembro de referência: missoesConfig só tem novembro (com as missões fictícias das rotas Px), então dezembro
+// fica "sem dados", como no CONFIG real
+const cfgDez = () => cfgMissoesPx(JSON.parse(JSON.stringify(CONFIG)));
+const apiDez = (fechados, missoes = MIS_DEZ_PARECE_NOV) =>
+  ({ ...apiPx('202612', 'Dezembro/26', fechados), 'missoes.json': missoes });
+const mgDe = (res, id, mes = 11) => {
+  const p = pessoaDe(res, id);
+  return { mes: p.porMes.find((m) => m.mes === mes), pessoa: p };
+};
+
+test('36: a guarda do mês é uma só — arquivo de outro mês, sem anomes ou ausente não serve para o mês pedido', () => {
+  assert.deepEqual(AM.arquivoDasMissoes({ arquivo: MIS_SNAP_NOV }, '202611'), { arquivo: MIS_SNAP_NOV, motivo: null });
+  const outro = AM.arquivoDasMissoes({ arquivo: MIS_DEZ_PARECE_NOV }, '202611');
+  assert.equal(outro.arquivo, null);
+  assert.equal(outro.motivo, 'o arquivo das missões é de 202612, não de 202611');
+  assert.equal(AM.arquivoDasMissoes({ arquivo: { missoes: [] } }, '202611').motivo, 'o arquivo das missões não diz de que mês é');
+  assert.equal(AM.arquivoDasMissoes(null, '202611').motivo, 'o arquivo das missões não foi lido');
+  assert.equal(AM.arquivoDasMissoes({ arquivo: null, erro: 'HTTP 404' }, '202611').motivo,
+    'o arquivo das missões não foi lido (HTTP 404)');
+});
+
+test('36: fonteDoMesDasMissoes — outubro validada sem arquivo, mês sem meta "sem dados", fechado com snapshot "ok"', async () => {
+  const cfg = cfgDez();
+  const { d } = await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]));
+  const q = (mes) => AM.fonteDoMesDasMissoes(d, cfg, mes);
+  assert.deepEqual([q(10).estado, q(10).fonte], ['validada', null]);          // outubro não lê arquivo nenhum
+  assert.deepEqual([q(12).estado, q(12).fonte], ['sem dados', null]);         // dezembro sem meta configurada
+  assert.deepEqual([q(11).estado, q(11).origem], ['ok', 'fechado']);          // novembro: o snapshot dele
+  assert.deepEqual(AM.linhaDasMissoes(q(11).fonte, 'P1', cfg.idx), [10, 9 + 2, null, null, null]);
+});
+
+test('36: mês fechado COM snapshot lê do snapshot e NÃO do missoes.json do mês corrente', async () => {
+  const cfg = cfgDez();
+  const { res } = await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]));
+  // P1 no snapshot de novembro: 9 + 2 = 11 de meta 10 -> 110% -> 5 pontos. No arquivo de dezembro seriam 60.
+  const mg = pessoaDe(res, 'P1').porMes.find((m) => m.mes === 11);
+  assert.equal(mg.semDado, undefined);
+  // a medida que o motor recebeu vem do snapshot: refaz a leitura pela mesma porta do adaptador
+  const { d } = await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]));
+  const fonte = AM.fonteDoMesDasMissoes(d, cfg, 11).fonte;
+  assert.deepEqual(AM.linhaDasMissoes(fonte, 'P2', cfg.idx), [10, 5 + 1, null, null, null]);
+  // nada provisório: o mês tem a fonte dele (o acumulado é só do SV; a rota não tem)
+  for (const p of res.pessoas.filter((x) => x.cargo === 'SV')) assert.deepEqual(p.acumuladoProvisorio, []);
+  assert.deepEqual(res.mesesPilarIncompleto, []);
+});
+
+test('36: FALHA se o acumulado de um mês fechado vier do arquivo do mês corrente (números do snapshot x de dezembro)', async () => {
+  const cfg = cfgDez();
+  // mesmo cenário, duas vezes: só o missoes.json de DEZEMBRO muda (de 60 por rota para 1 por rota). Se o acumulado
+  // de novembro saísse dele, os pontos de novembro mudariam entre as duas rodadas.
+  const grande = (await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP], MIS_DEZ_PARECE_NOV))).res;
+  const pequeno = (await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP], { anomes: '202612', missoes: [
+    { codigo: '901', nome: 'Missão Família', realizado: 2, rotas: { P1: 1, P2: 1 } },
+    { codigo: '902', nome: 'Traga Alguém', realizado: 0, rotas: { P1: 0, P2: 0 } }] }))).res;
+  const nov = (res) => res.pessoas.map((p) => [p.id, (p.porMes.find((m) => m.mes === 11) || {}).pontosPilares]);
+  assert.deepEqual(nov(grande), nov(pequeno), 'novembro mudou com o arquivo de dezembro: a guarda do mês não valeu');
+  // e o número é o do snapshot: P1 com 11 de meta 10 pontua na faixa de 105%
+  const mgP1 = pessoaDe(grande, 'P1');
+  assert.equal(mgP1.porMes.find((m) => m.mes === 11).pontosPilares > 0, true);
+});
+
+test('36: mês fechado SEM snapshot fica indisponível — o mês NÃO zera e o acumulado do SV fica provisório', async () => {
+  const cfg = cfgDez();
+  const comSnap = await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]));
+  const sem = await calcularPx(cfg, apiDez([OUT_PX, NOV_PX]));   // novembro fechado, snapshot sem o bloco `missoes`
+  const q = AM.fonteDoMesDasMissoes(sem.d, cfg, 11);
+  assert.deepEqual([q.estado, q.origem], ['indisponivel', 'fechado']);
+  assert.equal(q.motivo, 'o snapshot de novembro (fechado/202611.json) não guarda as missões do mês');
+  // o mês continua somando os pilares de volume que tem: não é semDado e não é zero
+  const nov = pessoaDe(sem.res, 'Sv. Px.2#Segmentada').porMes.find((m) => m.mes === 11);
+  assert.equal(nov.semDado, undefined);
+  assert.ok(nov.pontosPilares > 0, 'novembro zerou: o volume do mês tem de continuar valendo');
+  // ...e vale MENOS que com a fonte (o teto do mês cai, porque um pilar não pontua)
+  const novCom = pessoaDe(comSnap.res, 'Sv. Px.2#Segmentada').porMes.find((m) => m.mes === 11);
+  assert.ok(novCom.pontosPilares >= nov.pontosPilares);
+  // acumulado provisório, com o mês nomeado, e o acumulado NÃO fica incompleto (que é o caso do mês inteiro ausente)
+  assert.deepEqual(sem.res.mesesIncompletos, []);
+  assert.deepEqual(sem.res.mesesPilarIncompleto.map((x) => [x.mes, x.pilar]), [[11, 'Missões Guiadas']]);
+  assert.match(sem.res.mesesPilarIncompleto[0].motivo, /Missões Guiadas de novembro indisponível/);
+  for (const p of sem.res.pessoas.filter((x) => x.cargo === 'SV')) assert.deepEqual(p.acumuladoProvisorio, [11]);
+  for (const p of sem.res.pessoas.filter((x) => x.cargo === 'RT')) assert.equal(p.acumuladoProvisorio, undefined);
+});
+
+test('36: outubro continua validada em 100% sem ler arquivo nenhum, mesmo com o bloco no snapshot', async () => {
+  const cfg = cfgDez();
+  const { d, res } = await calcularPx(cfg, apiDez([['202610', 'Outubro/26', MIS_SNAP_NOV], NOV_SNAP]));
+  assert.equal(AM.fonteDoMesDasMissoes(d, cfg, 10).estado, 'validada');
+  assert.equal(AM.fonteDoMesDasMissoes(d, cfg, 10).fonte, null);
+  // outubro pontua 100% pelo caminho do motor, e o bloco (de outro mês) não muda nada
+  const out = pessoaDe(res, 'P1').porMes.find((m) => m.mes === 10);
+  const semBloco = (await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]))).res;
+  assert.equal(out.pontosPilares, pessoaDe(semBloco, 'P1').porMes.find((m) => m.mes === 10).pontosPilares);
+});
+
+test('36: a consulta do fechamento de um mês fechado lê as missões do snapshot daquele mês', async () => {
+  const cfg = cfgDez();
+  const { d } = await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]));
+  const rec = AM.dadosDoFechado(d, 11, cfg);
+  assert.deepEqual(rec.missoes.arquivo, MIS_SNAP_NOV);      // o snapshot, não o missoes.json de dezembro
+  assert.equal(rec.missoes.caminho, 'fechado/202611.json');
+  assert.equal(AM.fonteDoMesDasMissoes(rec, cfg, 11).estado, 'ok');
+  // sem o bloco, a consulta diz que o snapshot não o traz (e nunca usa o arquivo do mês corrente)
+  const { d: d2 } = await calcularPx(cfg, apiDez([OUT_PX, NOV_PX]));
+  const rec2 = AM.dadosDoFechado(d2, 11, cfg);
+  assert.equal(rec2.missoes.arquivo, null);
+  assert.equal(AM.fonteDoMesDasMissoes(rec2, cfg, 11).estado, 'indisponivel');
+});
+
+test('36: missoesEstrat usa a MESMA guarda (mês fechado pelo snapshot; sem snapshot, indisponível)', async () => {
+  const cfg = cfgDez();
+  const { d } = await calcularPx(cfg, apiDez([OUT_PX, NOV_SNAP]));
+  const rec = AM.dadosDoFechado(d, 11, cfg);
+  const est = AM.missoesEstrat(rec, cfg, 11);
+  assert.deepEqual([est.estado, est.metaPorRota], ['ok', 10]);
+  assert.equal(est.total.real, 9 + 2 + 5 + 1);              // só as rotas do snapshot (P1 e P2)
+  const { d: d2 } = await calcularPx(cfg, apiDez([OUT_PX, NOV_PX]));
+  const est2 = AM.missoesEstrat(AM.dadosDoFechado(d2, 11, cfg), cfg, 11);
+  assert.deepEqual([est2.estado, est2.total.real], ['indisponivel', null]);
+});
+
+test('36: os textos do mês provisório saem do adaptador, com o mês nomeado (a tela não escreve nenhum)', () => {
+  assert.equal(AM.etiquetaProvisorio(), 'provisório');
+  // etiqueta única das duas abas: a longa (Supervisão) traz o rótulo e os dois motivos por extenso
+  assert.equal(AM.rotuloProvisorio([], [11]), 'Acumulado provisório: sem Missões de novembro');
+  assert.equal(AM.rotuloProvisorio([], [10, 11]), 'Acumulado provisório: sem Missões de outubro e novembro');
+  assert.equal(AM.rotuloProvisorio([11], [11]), 'Acumulado provisório: novembro em prévia e sem Missões');
+  // etiqueta CURTA (Ranking, etapa 36B): diz que é provisório e nomeia o mês; o motivo fica no title
+  assert.equal(AM.rotuloProvisorio([], [11], null, true), 'provisório: novembro');
+  assert.equal(AM.rotuloProvisorio([11], [11], null, true), 'provisório: novembro');
+  assert.equal(AM.rotuloProvisorio([10], [11], null, true), 'provisório: outubro e novembro');
+  assert.equal(AM.rotuloProvisorio([11], [], null, true), 'provisório: novembro');
+  assert.equal(AM.rotuloProvisorio([], []), null);
+  assert.equal(AM.rotuloProvisorio([], [], null, true), null);
+  // a palavra sai de etiquetaProvisorio: a tela não a escreve
+  assert.ok(AM.rotuloProvisorio([], [11], null, true).startsWith(AM.etiquetaProvisorio() + ': '));
+  // os meses dos dois motivos entram uma vez só e em ordem
+  assert.deepEqual(AM.mesesProvisorios([11], [10, 11]), [10, 11]);
+  assert.deepEqual(AM.mesesProvisorios([], []), []);
+  const l = AM.linhasDoPilarIncompleto([{ mes: 11, pilar: 'Missões Guiadas', motivo: 'o snapshot não guarda as missões' }]);
+  assert.equal(l.length, 1);
+  assert.equal(l[0].titulo, 'novembro: Missões Guiadas sem fonte');
+  assert.match(l[0].detalhe, /não pontua nem vira zero/);
+  assert.match(l[0].detalhe, /mantém a posição oficial/);
+});
+
+test('36: o rodapé e o cabeçalho são UMA linha: a cláusula curta junta os dois motivos e nomeia o mês uma vez', () => {
+  // texto curto do pilar sem fonte (o rodapé não cabe a frase longa de textoProvisorio)
+  assert.equal(AM.textoProvisorioCurto([11]), 'sem Missões de novembro');
+  assert.equal(AM.textoProvisorioCurto([]), null);
+  // a cláusula junta (sem prefíxo) é a fonte única da etiqueta, do rodapé e do cabeçalho
+  assert.equal(AM.textoProvisorioJunto([11], [11]), 'novembro em prévia e sem Missões');
+  assert.equal(AM.textoProvisorioJunto([], []), null);
+  // mesmos meses nos dois motivos: o mês aparece UMA vez
+  assert.equal(AM.textoRodapeProvisorio([11], [11]),
+    'acumulado do SV provisório: novembro em prévia e sem Missões (ver Regras)');
+  // só prévia: texto de antes da etapa, sem 'ver Regras' (não há alerta de pilar a ler)
+  assert.equal(AM.textoRodapeProvisorio([11], []),
+    'acumulado do SV provisório: novembro em prévia (até o fechamento do flash)');
+  // só pilar sem fonte
+  assert.equal(AM.textoRodapeProvisorio([], [11]),
+    'acumulado do SV provisório: sem Missões de novembro (ver Regras)');
+  // meses diferentes: as duas cláusulas aparecem, cada uma com os seus meses
+  assert.equal(AM.textoRodapeProvisorio([10, 11], [11]),
+    'acumulado do SV provisório: outubro e novembro em prévia e sem Missões de novembro (ver Regras)');
+  // nada provisório: nada no rodapé
+  assert.equal(AM.textoRodapeProvisorio([], []), null);
+  assert.equal(AM.textoRodapeProvisorio(), null);
+  // a cláusula tem de caber na linha do rodapé (a da main tem 74 caracteres)
+  assert.ok(AM.textoRodapeProvisorio([11], [11]).length <= 74);
+});
+
+test('36B: a barra do Ranking cabe em uma linha — o título largou o " · provisório" e a etiqueta o diz', () => {
+  const fs = require('fs'), path = require('path');
+  const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../../frontend/desafio-q4.html'), 'utf8');
+  // o título do bloco de Supervisões não escreve mais " · provisório"
+  const linhaTit = tpl.split(/\r?\n/).find((l) => l.includes("$('rk-sv-tt').textContent"));
+  assert.doesNotMatch(linhaTit, /provisório/);
+  assert.match(linhaTit, /ACUM\.faltando\.length \? ' · incompleto' : ''\);$/);   // o "incompleto" continua
+  // quem diz "provisório" agora é a etiqueta, e o texto dela vem do adaptador
+  assert.match(tpl, /\$\('rk-sv-pv'\)\.innerHTML = tagProv\(true\);/);
+  assert.match(tpl, /rotuloProvisorio\(PREVIA, PROV, pilarProv\(\), curto\)/);
+  // a barra do Ranking tem metade da largura das outras abas: título menor e etiqueta estreita
+  assert.match(tpl, /#v-rank \.tt\{font-size:20px\}/);
+  assert.match(tpl, /\.tag\.sm\{font-size:15px;/);
+  assert.match(tpl, /class="tag\$\{curto\?' sm':''\}"/);
+  // o HTML gerado está em dia com o template
+  assert.match(html, /#v-rank \.tt\{font-size:20px\}/, 'rode python painel-q4/scripts/build.py');
+  // nenhum mês, pilar ou motivo digitado na tela
+  assert.doesNotMatch(tpl, /provisório: novembro/);
+});
+
+test('36B: a marca do total do SV fica na segunda linha da célula, e a palavra vem do adaptador', () => {
+  const fs = require('fs'), path = require('path');
+  const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../../frontend/desafio-q4.html'), 'utf8');
+  // uma função só decide a marca; 'provisório' vem de etiquetaProvisorio()
+  assert.match(tpl, /const marcaTot = \(r\)=> incompleto\(r\) \? 'incompleto' : provisorio\(r\) \? etiquetaProvisorio\(\) : '';/);
+  assert.match(tpl, /<div class="tp\$\{marcaTot\(r\)\?' mk':''\}">/);
+  // a tela não escreve mais a palavra do provisório
+  assert.doesNotMatch(tpl, /<span class="na"> provisório<\/span>/);
+  // o CSS empilha dentro da célula e a palavra ganha 1 px (antes era --tf - 2px)
+  assert.match(tpl, /\.trow \.tp\.mk\{flex-direction:column;/);
+  assert.match(tpl, /\.trow \.tp\.mk \.na\{font-size:calc\(var\(--tf\) - 1px\);/);
+  assert.match(html, /\.trow \.tp\.mk\{flex-direction:column;/, 'rode python painel-q4/scripts/build.py');
+  // o GRID das tabelas continua sendo calculado do mesmo jeito (a marca não entra em nenhum cálculo de coluna)
+  assert.doesNotMatch(tpl, /textos:[^\n]*provisório/);
+});
+
+test('36: a tela mostra a marca de provisório na Supervisão, no Ranking, no rodapé e em Dados e alertas', () => {
+  const tpl = require('fs').readFileSync(require('path').join(__dirname, '../src/app.tpl.html'), 'utf8');
+  assert.match(tpl, /const PILAR_INC = RES\.mesesPilarIncompleto \|\| \[\];/);
+  assert.match(tpl, /\+ tagProv\(\);/);                                     // Supervisão
+  assert.match(tpl, /\$\('rk-sv-pv'\)\.innerHTML = tagProv\(true\);/);        // Ranking
+  assert.match(tpl, /\+ \(rodapeProv\(\) \? ` · \$\{rodapeProv\(\)\}` : ''\);/);  // rodapé
+  assert.match(tpl, /linhasDoPilarIncompleto\(PILAR_INC\)/);                 // Regras > Dados e alertas
+  assert.match(tpl, /r\.status===R\.status\.incompleto/);                    // o selo vem do motor
+  // nenhum texto de regra digitado na tela: o nome do selo e as frases vêm do motor e do adaptador
+  assert.doesNotMatch(tpl, /pill no">Incompleto/);
+  assert.doesNotMatch(tpl, /acumulado provisório: falta/);
 });

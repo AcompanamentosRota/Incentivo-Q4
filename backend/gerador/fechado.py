@@ -32,6 +32,25 @@ Cobertura (desde 11/2026; pendência 10 do Campari Club): igual ao volume, com o
 — coluna `cobertura` de cada rota e `totais_cobertura` (empresa e gerências), os dois em [meta, realizado]; meta `None` =
 sem meta de cobertura. Rodada sem cobertura (colunas ausentes no modelo): a coluna vem `None` e `totais_cobertura` também.
 Snapshots gravados antes não têm a coluna nem `totais_cobertura`.
+
+Missões Guiadas (desde 12/2026; pendência 6 do documento de regras): bloco opcional `missoes`, que é o v1/missoes.json
+DAQUELE MÊS guardado como está (as mesmas contagens por rota que a API publica; nada da base de elegíveis além delas).
+
+    "missoes": {"anomes": "202611", "fonte": "cobertura", "base": {...},
+                "missoes": [{"codigo": "241", "nome": "Traga de volta", "realizado": 1434, "rotas": {"111": 7}, ...}]}
+
+O `missoes.json` é de UM MÊS SÓ e não congela com o fechamento: em 03/12/2026 a API virou para dezembro e o realizado
+de novembro, que já era mês fechado, passou a ser lido do arquivo de dezembro. Por isso o snapshot guarda o realizado
+do pilar junto com o volume e a cobertura, e o painel lê um mês fechado DAQUI, nunca do arquivo do mês corrente.
+
+Regras do bloco:
+  - só entra quando o `missoes.json` da rodada é do MESMO `anomes` do snapshot (nunca o de outro mês);
+  - NUNCA é apagado por uma regravação que não o traz: a regravação de um mês em prévia reconsulta o volume daquele mês
+    (`scripts/gerar.py` -> `montar_mes`) e não refaz o cruzamento das missões, então o bloco que já está no arquivo é
+    preservado. Sem isso, a primeira regravação depois do fechamento apagaria o número;
+  - snapshot sem o bloco (outubro, novembro e qualquer arquivo gravado antes de 12/2026): o painel mostra o pilar
+    "indisponível" naquele mês e marca o acumulado do SV como provisório — nunca zero, nunca o número de outro mês.
+    Outubro é exceção e não precisa do bloco: lá a missão entra validada em 100% pela regra do mês.
 """
 from __future__ import annotations
 
@@ -65,6 +84,15 @@ def _tem_cobertura(arquivos: dict[str, dict]) -> bool:
     return any(b.get("cobertura") is not None for b in arquivos["v1/resumo.json"]["empresa"]["produtos"].values())
 
 
+def missoes_do_mes(arquivos: dict[str, dict], anomes: str) -> dict | None:
+    """v1/missoes.json da rodada, se ele for do mês `anomes`. Arquivo de outro mês (ou ausente, ou sem `anomes`) não
+    entra no snapshet de mês nenhum: um número de outro mês é pior que a falta dele."""
+    doc = arquivos.get("v1/missoes.json")
+    if not isinstance(doc, dict) or doc.get("anomes") != anomes:
+        return None
+    return doc
+
+
 def montar(arquivos: dict[str, dict], gerado_em: str) -> dict:
     """Snapshot do mês de referência a partir da API montada (api.montar) da rodada."""
     index = arquivos["v1/index.json"]
@@ -86,11 +114,28 @@ def montar(arquivos: dict[str, dict], gerado_em: str) -> dict:
             "totais": {"empresa": _pares(empresa), "gerencias": gerencias},
             "totais_cobertura": {"empresa": _pares(empresa, cobertura=True), "gerencias": gerencias_cob} if cob else None,
             "rotas": rotas}
+    # Missões Guiadas daquele mês (campo opcional): o realizado do pilar não existe em mais lugar nenhum depois da
+    # virada do mês. Rodada cujo missoes.json é de outro mês não grava nada.
+    if (mis := missoes_do_mes(arquivos, ref["anomes"])) is not None:
+        snap["missoes"] = mis
     # notas tiradas do Real do mês (gerador/exclusoes.py), já descontadas nos números acima. Campo opcional:
     # mês sem exclusão sai byte a byte igual ao de antes.
     if index.get("exclusoes"):
         snap["exclusoes"] = index["exclusoes"]
     return snap
+
+
+def preservar_missoes(snap: dict, existente: dict | None) -> list[str]:
+    """Mantém no snapshot novo o bloco `missoes` que o anterior já tinha, quando a rodada não o traz (é o caso da
+    regravação de um mês em prévia, que reconsulta só o volume). Devolve avisos. Altera `snap` no lugar."""
+    anterior = (existente or {}).get("missoes")
+    if snap.get("missoes") is not None or not isinstance(anterior, dict):
+        return []
+    if anterior.get("anomes") != snap.get("anomes"):
+        return [f"{caminho(snap['anomes'])}: o bloco `missoes` guardado é de {anterior.get('anomes')!r}; "
+                "não foi preservado"]
+    snap["missoes"] = anterior
+    return []
 
 
 def _conferir_totais(guardado: dict, da_rodada: dict, onde: str, cobertura: bool = False) -> list[str]:
@@ -141,6 +186,27 @@ def _conferir_parte(snapshot: dict, arquivos: dict[str, dict], cobertura: bool) 
     return erros
 
 
+def _conferir_missoes(snapshot: dict) -> list[str]:
+    """Bloco `missoes` do snapshot: tem de ser do mesmo mês e a soma por rota de cada missão tem de fechar com o
+    `realizado` publicado dela. Nada é ajustado; bloco ausente não é erro (o painel trata como indisponível)."""
+    mis = snapshot.get("missoes")
+    if mis is None:
+        return []
+    if not isinstance(mis, dict):
+        return ["bloco `missoes` do snapshot fora do formato (precisa ser o objeto do missoes.json)"]
+    if mis.get("anomes") != snapshot.get("anomes"):
+        return [f"bloco `missoes` do snapshot é de {mis.get('anomes')!r}, não de {snapshot.get('anomes')!r}"]
+    erros = []
+    for m in mis.get("missoes") or []:
+        for campo, por_rota in (("realizado", "rotas"), ("realizado_online", "rotas_online")):
+            if campo not in m:
+                continue
+            soma = sum((m.get(por_rota) or {}).values())
+            if abs(soma - (m[campo] or 0)) > 1e-9:
+                erros.append(f"missão {m.get('nome')!r}: {campo} {m[campo]} difere da soma por rota {soma}")
+    return erros
+
+
 def conferir(snapshot: dict, arquivos: dict[str, dict]) -> list[str]:
     """Meta e realizado de cada produto, somados nas rotas do snapshot, contra o total da empresa da rodada (a
     tolerância é a do arredondamento de 1 casa de cada rota somada) e, exatos, os totais por gerência e da empresa
@@ -150,7 +216,7 @@ def conferir(snapshot: dict, arquivos: dict[str, dict]) -> list[str]:
         erros += _conferir_parte(snapshot, arquivos, cobertura=True)
     elif snapshot.get("totais_cobertura") is not None:
         erros.append("snapshot com totais_cobertura, mas a rodada não trouxe cobertura")
-    return erros
+    return erros + _conferir_missoes(snapshot)
 
 
 def flash_dos_ajustes(ajustes: dict | None) -> tuple[dict[str, str | None], list[str]]:
@@ -216,10 +282,13 @@ def regravar(destino: Path, anomes: str, arquivos: dict[str, dict], gerado_em: s
         return [], [f"{rel} não foi regravado: a consulta veio em {ref['anomes']} "
                     f"(fechamento = {bool(ref.get('fechamento'))})"]
     snap = montar(arquivos, gerado_em)
+    # a reconsulta de um mês passado traz só o volume: o realizado das Missões que já está no arquivo é preservado
+    # (apagá-lo seria perder o único lugar onde ele existe depois da virada do mês).
+    avisos = preservar_missoes(snap, existente)
     erros = conferir(snap, arquivos) + validacao.validar(arquivos, *_anterior_do_snapshot(existente))[0]
     if erros:
         raise ValueError(f"snapshot de {anomes} não confere com a consulta: " + "; ".join(erros))
-    return ([rel] if saida.gravar(destino / rel, snap) else []), []
+    return ([rel] if saida.gravar(destino / rel, snap) else []), avisos
 
 
 def selar(destino: Path, flash: dict[str, str | None] | None, gerado_em: str) -> tuple[list[str], list[str]]:
@@ -264,6 +333,7 @@ def atualizar(destino: Path, arquivos: dict[str, dict], gerado_em: str, anterior
             avisos.append(f"{rel} não foi sobrescrito: a API já tinha virado para {publicado}")
         else:
             snap = montar(arquivos, gerado_em)
+            avisos += preservar_missoes(snap, existente)
             erros = conferir(snap, arquivos)
             if erros:
                 raise ValueError("snapshot não confere com a rodada: " + "; ".join(erros))

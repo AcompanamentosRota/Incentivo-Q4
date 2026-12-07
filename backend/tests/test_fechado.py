@@ -464,5 +464,125 @@ class TestSimuladoFechamento(unittest.TestCase):
         self.assertEqual(d.cal.dia_hoje, d.cal.total_dias_uteis)
 
 
+class TestMissoesNoSnapshot(Rodadas):
+    """Missões Guiadas no snapshot do mês fechado (etapa 36; pendência 6 do documento de regras).
+
+    O v1/missoes.json é de UM MÊS SÓ e não congela com o fechamento: em 03/12/2026 a API virou para dezembro e o
+    realizado de novembro, já mês fechado, passou a ser lido do arquivo de dezembro. O snapshot passa a guardar o
+    realizado do pilar junto com o volume e a cobertura. Fixtures sintéticas (missões e rotas fictícias).
+    """
+
+    def arquivos(self, hoje: str = "2026-11-03", missoes: dict | None = None) -> dict:
+        """API montada de uma rodada no fechamento de outubro, com (ou sem) o v1/missoes.json da rodada."""
+        arq = api.montar(simulado.gerar(gerar.datetime.fromisoformat(hoje + "T10:00")))
+        if missoes is not None:
+            arq["v1/missoes.json"] = missoes
+        return arq
+
+    @staticmethod
+    def doc_missoes(anomes: str, rotas: dict[str, int] | None = None) -> dict:
+        rotas = {"R01": 6, "R02": 4} if rotas is None else rotas
+        return {"anomes": anomes, "fonte": "cobertura",
+                "base": {"arquivo": f"{anomes}.csv", "anomes": anomes, "linhas": 9, "pares": 9, "ignoradas": 0,
+                         "motivos": {}, "erro": None},
+                "missoes": [{"codigo": "901", "nome": "Missão Fictícia", "realizado": sum(rotas.values()),
+                             "rotas": dict(rotas), "realizado_online": 0, "rotas_online": {},
+                             "elegiveis": 9, "elegiveis_rota_cliente": dict(rotas)}]}
+
+    def test_montar_guarda_o_bloco_do_proprio_mes_e_recusa_o_de_outro(self):
+        doc = self.doc_missoes("202610")
+        arq = self.arquivos(missoes=doc)
+        snap = fechado.montar(arq, "2026-11-03T10:00:00")
+        self.assertEqual(snap["missoes"], doc)
+        self.assertEqual(fechado.conferir(snap, arq), [])
+        # arquivo de OUTRO mês não entra no snapshot de mês nenhum (um número de outro mês é pior que a falta dele)
+        outro = fechado.montar(self.arquivos(missoes=self.doc_missoes("202611")), "2026-11-03T10:00:00")
+        self.assertNotIn("missoes", outro)
+        # rodada sem o arquivo: snapshot sai como antes, sem o campo
+        sem = fechado.montar(self.arquivos(), "2026-11-03T10:00:00")
+        self.assertNotIn("missoes", sem)
+        self.assertEqual(fechado.conferir(sem, self.arquivos()), [])
+
+    def test_missoes_do_mes_so_devolve_o_arquivo_do_mes_pedido(self):
+        arq = self.arquivos(missoes=self.doc_missoes("202610"))
+        self.assertIsNotNone(fechado.missoes_do_mes(arq, "202610"))
+        self.assertIsNone(fechado.missoes_do_mes(arq, "202611"))
+        self.assertIsNone(fechado.missoes_do_mes(self.arquivos(), "202610"))
+        self.assertIsNone(fechado.missoes_do_mes({"v1/missoes.json": {"missoes": []}}, "202610"))   # sem anomes
+
+    def test_conferir_acusa_bloco_de_outro_mes_e_soma_que_nao_fecha(self):
+        arq = self.arquivos(missoes=self.doc_missoes("202610"))
+        snap = fechado.montar(arq, "2026-11-03T10:00:00")
+        trocado = {**snap, "missoes": {**snap["missoes"], "anomes": "202611"}}
+        self.assertEqual(fechado.conferir(trocado, arq),
+                         ["bloco `missoes` do snapshot é de '202611', não de '202610'"])
+        torto = json.loads(json.dumps(snap))
+        torto["missoes"]["missoes"][0]["realizado"] = 99
+        erros = fechado.conferir(torto, arq)
+        self.assertEqual(len(erros), 1)
+        self.assertIn("difere da soma por rota", erros[0])
+        self.assertEqual(fechado.conferir({**snap, "missoes": "nada"}, arq),
+                         ["bloco `missoes` do snapshot fora do formato (precisa ser o objeto do missoes.json)"])
+
+    def test_preservar_missoes_mantem_o_bloco_que_a_rodada_nao_traz(self):
+        doc = self.doc_missoes("202610")
+        com = fechado.montar(self.arquivos(missoes=doc), "2026-11-03T10:00:00")
+        sem = fechado.montar(self.arquivos(), "2026-11-03T10:00:00")
+        self.assertEqual(fechado.preservar_missoes(sem, com), [])
+        self.assertEqual(sem["missoes"], doc)                       # preservado
+        # o que a rodada traz manda sobre o guardado
+        novo = fechado.montar(self.arquivos(missoes=self.doc_missoes("202610", {"R01": 9})), "2026-11-03T10:00:00")
+        self.assertEqual(fechado.preservar_missoes(novo, com), [])
+        self.assertEqual(novo["missoes"]["missoes"][0]["rotas"], {"R01": 9})
+        # bloco guardado de outro mês NÃO é preservado, e isso vira aviso
+        outro = {**com, "missoes": self.doc_missoes("202609")}
+        limpo = fechado.montar(self.arquivos(), "2026-11-03T10:00:00")
+        avisos = fechado.preservar_missoes(limpo, outro)
+        self.assertNotIn("missoes", limpo)
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("não foi preservado", avisos[0])
+        # sem nada guardado, nada acontece
+        zero = fechado.montar(self.arquivos(), "2026-11-03T10:00:00")
+        self.assertEqual(fechado.preservar_missoes(zero, None), [])
+        self.assertNotIn("missoes", zero)
+
+    def test_rodada_grava_o_bloco_e_a_regravacao_do_mes_em_previa_nao_o_apaga(self):
+        """O caso que motivou a etapa: a reconsulta de um mês passado traz só o volume."""
+        doc = self.doc_missoes("202610")
+        destino = self.pasta / "api"
+        arq = self.arquivos(missoes=doc)
+        gravados, avisos = fechado.atualizar(destino, arq, "2026-11-03T10:00:00")
+        self.assertEqual((gravados, avisos), ([fechado.caminho("202610")], []))
+        self.assertEqual(self.ler(SNAP)["missoes"], doc)
+        # regravação do mês em prévia: a reconsulta do mês passado NÃO refaz o cruzamento das missões
+        reconsulta = api.montar(simulado.gerar(gerar.datetime(2026, 11, 20, 10, 0), ref=gerar.date(2026, 10, 1)))
+        self.assertNotIn("v1/missoes.json", reconsulta)
+        g, a = fechado.regravar(destino, "202610", reconsulta, "2026-11-20T10:00:00")
+        self.assertEqual(a, [])
+        self.assertEqual(self.ler(SNAP)["missoes"], doc, "a regravação apagou o realizado das Missões")
+        self.assertEqual(g, [fechado.caminho("202610")] if g else [])
+
+    def test_mes_selado_nao_e_tocado_mesmo_com_bloco_novo(self):
+        destino = self.pasta / "api"
+        doc = self.doc_missoes("202610")
+        fechado.atualizar(destino, self.arquivos(missoes=doc), "2026-11-03T10:00:00")
+        fechado.selar(destino, {"202610": EM}, "2026-11-12T14:30:00")
+        self.assertTrue(self.ler(SNAP)["fechamento_final"])
+        antes = self.bytes_de(SNAP)
+        outro = self.doc_missoes("202610", {"R01": 99})
+        g, avisos = fechado.atualizar(destino, self.arquivos(missoes=outro), "2026-11-13T10:00:00")
+        self.assertEqual(g, [])
+        self.assertTrue(any("já está selado" in x for x in avisos))
+        self.assertEqual(self.bytes_de(SNAP), antes)
+        g2, avisos2 = fechado.regravar(destino, "202610", self.arquivos(missoes=outro), "2026-11-13T10:00:00")
+        self.assertEqual(g2, [])
+        self.assertEqual(self.bytes_de(SNAP), antes)
+
+    def test_rodada_completa_do_gerador_nao_quebra_sem_missoes(self):
+        """O --simulado não consulta missões: o snapshot continua saindo sem o campo, como antes."""
+        self.assertEqual(self.rodar("2026-11-03"), 0)
+        self.assertNotIn("missoes", self.ler(SNAP))
+
+
 if __name__ == "__main__":
     unittest.main()

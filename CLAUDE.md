@@ -97,7 +97,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | Pasta / arquivo | O que é | Quem altera |
 |---|---|---|
 | `api/v1/` | a API publicada (JSONs) | **só o gerador**, comitado pelo Actions. Nunca à mão |
-| `api/v1/fechado/` | um JSON por mês fechado (meta e realizado por rota + totais por gerência e empresa), base do acumulado do trimestre | **só o gerador**; selado quando o Back Office marca o flash, nunca apagado |
+| `api/v1/fechado/` | um JSON por mês fechado (meta e realizado por rota + totais por gerência e empresa + cobertura + o bloco `missoes` daquele mês), base do acumulado do trimestre | **só o gerador**; selado quando o Back Office marca o flash, nunca apagado |
 | `backend/gerador/` | consultas, contas e montagem dos JSONs | pessoas (PR) |
 | `backend/gerador/exclusoes.py` | notas fiscais tiradas do Real do fechamento (lista + funções puras) | pessoas (PR) |
 | `backend/gerador/missoes.py` | Missões Guiadas: carga e validação da base de elegíveis, cruzamento com a cobertura, invariante e rede de segurança (funções puras) | pessoas (PR) |
@@ -108,7 +108,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | `backend/scripts/diagnosticar_real.py` | compara o Real da API com o Real do SAC; só leitura | pessoas (PR) |
 | `backend/scripts/reabrir_fechado.py` | volta um mês fechado de oficial para prévia (ajuste único) | pessoas (PR) |
 | `backend/tests/` | testes do back-end, sem rede | pessoas (PR) |
-| `painel-q4/src/` | `motor.js` (cálculo, com a troca de apuração `trocarApuracaoDoMes`), `adapter.js` (API→motor, `CONFIG` com `pilaresConfig` e `missoesConfig`, Missões Guiadas (`missoesDoMes`, `somaDasMissoes`, `fonteDasMissoes`, `estadoMissoes`, `missoesEstrat`), consulta do fechamento, pontos da Band da aba Estratégicos (`pontosBand`) e gerador de `.xlsx`), `app.tpl.html` (tela) | pessoas (PR) |
+| `painel-q4/src/` | `motor.js` (cálculo, com a troca de apuração `trocarApuracaoDoMes` e o mês com um pilar sem fonte `mesesPilarIncompleto`/`acumuladoProvisorio`), `adapter.js` (API→motor, `CONFIG` com `pilaresConfig` e `missoesConfig`, Missões Guiadas (`missoesDoMes`, `somaDasMissoes`, `fonteDasMissoes`, `arquivoDasMissoes`, `missoesDoFechado`, **`fonteDoMesDasMissoes`** (porta única da fonte de cada mês), `estadoMissoes`, `missoesEstrat`), textos do mês provisório (`etiquetaProvisorio`, `textoProvisorioJunto`, `mesesProvisorios`, `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`), consulta do fechamento, pontos da Band da aba Estratégicos (`pontosBand`) e gerador de `.xlsx`), `app.tpl.html` (tela) | pessoas (PR) |
 | `painel-q4/data/data.json` | base embutida: canal de cada rota e plano B sem API | `painel-q4/scripts/preparar_dados.py` |
 | `painel-q4/docs/` | **fonte de verdade das regras do incentivo** | pessoas (PR) |
 | `painel-q4/tests/` | testes do motor e do adaptador | pessoas (PR) |
@@ -133,13 +133,13 @@ não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Gui
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 220 testes (52 do motor, 168 do adaptador); precisa de Node 18+
+# testes do painel — 239 testes (58 do motor, 181 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
-# testes do back-end — 237 testes, sem rede (Datasphere falso e simulado)
+# testes do back-end — 244 testes, sem rede (Datasphere falso e simulado)
 cd backend && python -m unittest discover -s tests -t .
 
 # Real do Total Band da API x Real do SAC (só leitura; relatório em saida/descoberta/)
@@ -204,7 +204,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.5, 03/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.6, 04/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -256,6 +256,14 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   O `ajustes.json` publicado ainda traz `gatilhoPontos.RT: 17`, agora redundante, e serve para mudanças futuras.
   O valor vem de `REGRAS.gatilhoPontos` + ajustes: nunca fixo em lógica ou
   texto (na tela, `R.gatilhoPontos`; um teste varre o template atrás de 17, 20 e 60 fixos).
+- **Pilar sem fonte num mês FECHADO não zera o mês (04/12/2026, informada pela IM; documento de regras v4.6,
+  seções 4 e 8):** o pilar fica "sem dados" (não pontua, não vira zero, não assume 100%), o **mês continua somando os
+  pilares de volume que tem** e o teto dele cai, e o **acumulado do trimestre do SV fica provisório**, com o mês
+  nomeado em texto na Supervisão, no Ranking, no rodapé e em Regras > Dados e alertas. Como **o que falta só pode
+  somar**, quem **já** bate o gatilho de pontos **mantém a posição oficial e o "Bateu!"**, e quem não bate fica em
+  **"Incompleto"**, nunca "-"; sem o gatilho de **volume** o "-" continua. A **ordem** do ranking é provisória. Isso é
+  **diferente de mês fechado ausente**, que continua zerando o mês (`mesesIncompletos`): o campo é outro
+  (`mesesPilarIncompleto`), de propósito. Detalhe da implementação na seção 7.
 - **Os pontos sempre aparecem.** Só status, posição oficial e premiação dependem dos gatilhos (26/10).
   Todas as linhas são numeradas; a posição oficial é só de quem bate os dois gatilhos (27/10).
 - **Canal × segmento (28/10; Mini e Mod confirmados em 30/10; no documento de regras v3.6, seção 1):** o motor só vê o canal (Mista, Segmentada ou sem
@@ -656,14 +664,43 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   acharia cobertura nenhuma e daria **zero para todo mundo, em silêncio**. O formato do CSV
   (`missao;cod_produto;cod_cliente`) também não comporta missão sem produto. Enquanto isso o pilar fica "sem dados",
   não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de 100% assumido. Quando a
-  decisão vier, acrescente a entrada (`{ mes: 12, metaPorRota, contam: [...] }`), rode o `build.py` e comite o HTML. Quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões: o realizado do pilar continua
-  vindo do `missoes.json` do momento (pendência 5 do documento de regras).
-  **Na virada para dezembro (01/12/2026), atenção à Missões Guiadas de novembro:** o `missoes.json` é de **um mês só**
-  e passa a ser o de dezembro. Nos **Estratégicos** isso já está tratado — `missoesEstrat` compara o `anomes` do
-  arquivo com o mês pedido e, se não baterem, o mês fica **"indisponível"** (o quadro da Band marca o mês
-  incompleto), nunca com o número de outro mês. Nas abas **Rota** e **Supervisão** `fonteDasMissoes` ainda **não**
-  compara, então o realizado de novembro nelas passará a vir do arquivo de dezembro, e com ele o **acumulado do
-  trimestre do SV**: é a **pendência 6** do documento de regras (etapa própria, não decida sozinho).
+  decisão vier, acrescente a entrada (`{ mes: 12, metaPorRota, contam: [...] }`), rode o `build.py` e comite o HTML.
+- **Missões Guiadas de um mês FECHADO vêm do snapshot (04/12/2026, etapa 36, decisão informada pela IM; documento de
+  regras v4.6, seções 4 e 8; pendência 6 resolvida):** o `missoes.json` é de **um mês só** e não congela com o
+  fechamento. Em 03/12/2026 a API virou para dezembro e o realizado de **novembro**, já mês fechado, passou a ser lido
+  do arquivo de dezembro (vazio), em silêncio: 82 pontos de Missões em 21 das 35 supervisões sumiram do acumulado do
+  trimestre (medido em 04/12/2026; na API de 02/12 eram 70 em 19). Agora:
+  **(1) A guarda do mês é uma só.** `fonteDoMesDasMissoes(dados, cfg, mes)` (adaptador) decide a fonte de cada mês e
+  confere o `anomes`: mês corrente → `missoes.json`; mês **fechado** → o bloco `missoes` do `fechado/AAAAMM.json`;
+  **outubro** → nada, porque entra validada em 100% pelo motor (`missaoValidadaMeses`). Arquivo de outro mês, sem
+  `anomes` ou ausente: `indisponivel` **com motivo**, nunca número e nunca zero. `missoesEstrat` e `montarEntrada`
+  usam essa porta — ninguém chama `fonteDasMissoes` direto, e há teste varrendo a tela e o código.
+  **(2) O snapshot guarda o realizado.** `fechado/AAAAMM.json` ganhou o bloco opcional `missoes` (o `missoes.json`
+  daquele mês, como está), gravado no mesmo fechamento do volume e da cobertura, só quando o `anomes` bate, e
+  **nunca apagado** por uma regravação que não o traz (`fechado.preservar_missoes`): a reconsulta de um mês em prévia
+  traz só o **volume**. Formato em `API.md`, por acréscimo.
+  **(3) Mês fechado sem o bloco não zera o mês.** O pilar fica "sem dados", o mês soma os pilares de volume que tem
+  (o teto cai) e o acumulado do SV fica **provisório**: campo próprio `mesesPilarIncompleto` na entrada do motor e
+  `acumuladoProvisorio` na saída, **nunca** `mesesIncompletos` (que é "o mês inteiro faltou" e continua zerando).
+  Quem **já** bate o gatilho de pontos mantém posição oficial e "Bateu!" (o que falta só pode somar); quem não bate
+  fica com `REGRAS.status.incompleto` ("Incompleto"), nunca "-". Sem o gatilho de **volume** o "-" continua, porque o
+  pilar que falta soma pontos e nunca volume (é o que o `conferir` do motor exige). Na tela a marca sai do adaptador
+  (`etiquetaProvisorio`, `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`; os dois motivos —
+  mês em prévia e pilar sem fonte — saem numa cláusula só, que nomeia o mês uma vez, porque etiqueta, cabeçalho e
+  rodapé são de uma linha) na Supervisão, no Ranking, no rodapé e em
+  Regras > Dados e alertas, sempre com o mês nomeado.
+  **Etapa 36B (07/12/2026, revisão da IM; só apresentação, nenhuma regra muda):** a **Supervisão** fica com a forma
+  longa (`rotuloProvisorio` sem `curto`: "Acumulado provisório: novembro em prévia e sem Missões"), e o **Ranking**,
+  cuja barra de título tem metade da largura, com a forma **curta** — **"provisório: <meses>"**
+  (`rotuloProvisorio(..., curto)` + `mesesProvisorios`), com o motivo por extenso no `title`. Em troca, o título do
+  bloco de Supervisões **largou o " · provisório"** (quem diz isso é a etiqueta), a barra do Ranking passou a 20 px
+  (`#v-rank .tt`) e a etiqueta de lá a 15 px (`.tag.sm`): medido no painel gerado, **as 26 combinações de canal ×
+  gerência cabem numa linha** em 1920×940 e em 1366×768 (na `main`, 10 delas estouravam). Na mesma etapa, a marca do
+  total do SV (`provisório` / `incompleto`) desceu para a **segunda linha da própria célula** (`.trow .tp.mk`), que
+  antes estourava em toda linha, e ganhou 1 px de fonte; a palavra do provisório sai de `etiquetaProvisorio()`
+  (`marcaTot`, na tela). **O GRID das tabelas não muda** — a marca não entra em nenhum cálculo de coluna.
+  ⚠️ **Novembro/26 ainda precisa ser recuperado:** o snapshot dele foi gravado antes desta etapa e a regravação dos
+  meses em prévia **não** refaz o cruzamento das missões, então ele **não se resolve sozinho** (veja o PR da etapa 36).
 - **Acumulado do SV:** o adaptador lê os meses fechados do trimestre (`index.json` → `fechados`), cada mês é
   calculado com os pilares e os confrontos dele, e o motor recebe todos os meses até o vigente. Mês fechado ausente
   ou com falha: aviso, acumulado "incompleto" (`mesesIncompletos` na entrada do motor) e SV sem posição oficial.
@@ -673,9 +710,15 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   `meta_dia` e `online_hoje` nulos. Teste esse período com `--simulado --hoje` (o simulado entra em fechamento
   do dia 1 até o fim do 1º dia útil, pelos dias úteis locais).
 - **Snapshot do mês fechado** (`backend/gerador/fechado.py`): em cada rodada do fechamento o gerador grava
-  `api/v1/fechado/AAAAMM.json` (meta e realizado por rota e produto + `totais` por gerência e da empresa,
-  `fechamento_final: false`). `index.json` → `fechados` lista esses arquivos, com `oficial_em` e `fonte_selo`. A
-  limpeza de `saida.gravar_api` não toca `fechado/` (`saida.PRESERVADAS`). Formato em `API.md`.
+  `api/v1/fechado/AAAAMM.json` (meta e realizado por rota e produto + `totais` por gerência e da empresa + a
+  `cobertura` + o bloco **`missoes`** daquele mês, `fechamento_final: false`). `index.json` → `fechados` lista esses
+  arquivos, com `oficial_em` e `fonte_selo`. A limpeza de `saida.gravar_api` não toca `fechado/`
+  (`saida.PRESERVADAS`). Formato em `API.md`.
+  O bloco **`missoes`** (etapa 36, 04/12/2026) é o `v1/missoes.json` **daquele mês**, guardado como está: ele só entra
+  quando o `anomes` do arquivo da rodada bate com o do snapshot (`fechado.missoes_do_mes`) e **nunca é apagado** por
+  uma regravação que não o traz (`fechado.preservar_missoes`), porque a reconsulta de um mês em prévia
+  (`scripts/gerar.py` → `montar_mes`) traz **só o volume** e não refaz o cruzamento das missões. `fechado.conferir`
+  recusa bloco de outro mês e soma por rota que não feche com o `realizado` publicado. Mês já selado não é tocado.
 - **Prévia × oficial: o selo vem do flash de vendas (04/11/2026, informada pela Karen; a regra está na seção 8 do
   documento de regras v3.6, com o prazo da marcação em aberto na pendência 6; a mecânica do selo descrita abaixo é
   implementação e fica fora daquele documento):** o fechamento oficial do incentivo é depois do fechamento do **flash
@@ -728,9 +771,9 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 220 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 239 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
-4. `cd backend && python -m unittest discover -s tests -t .` — 237 passando.
+4. `cd backend && python -m unittest discover -s tests -t .` — 244 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
 6. O diff **não** contém `api/v1/` nem `frontend/ajustes.json` (exceção: PR que muda de propósito a chave `campari`,
    e só ela mais o `atualizado_em`).

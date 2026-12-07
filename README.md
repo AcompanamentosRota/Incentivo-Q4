@@ -66,7 +66,8 @@ Incentivo-Q4/
    em que tentativa o site saiu, e se as três falharem a execução termina em falha.
 4. No fechamento do mês (do dia 1 até o fim do 1º dia útil), cada execução grava também
    `api/v1/fechado/AAAAMM.json` com meta e realizado do mês que fechou, por rota, mais os totais por gerência e da
-   empresa. Esse arquivo nasce em **prévia**: até o fechamento do **flash de vendas** (em torno do dia 12) os números
+   empresa, a cobertura e — desde 12/2026 — o realizado das **Missões Guiadas** daquele mês. O `missoes.json` é de um
+   mês só e passa a ser o do mês novo quando a API vira, então é esse bloco que guarda o número do mês fechado. Esse arquivo nasce em **prévia**: até o fechamento do **flash de vendas** (em torno do dia 12) os números
    ainda mudam, porque notas são canceladas e retornadas, e cada execução consulta o mês de novo e regrava o arquivo.
    Ele só vira **oficial** (e nunca mais muda) quando o Back Office marca, na Administração do painel, que o flash
    daquele mês fechou — nunca por data no código. É desse arquivo que sai o acumulado do trimestre.
@@ -107,6 +108,15 @@ mostra "Pilares de <mês> ainda não configurados" e não calcula pontos nem ran
 no lugar nem calcula com parte dos pilares. O acumulado do SV soma os meses fechados (`fechado/AAAAMM.json`) e o mês
 corrente; enquanto algum mês fechado estiver em **prévia** (antes do fechamento do flash de vendas), o painel mostra o
 acumulado como **provisório** na Supervisão, no Ranking e no rodapé. Os números não mudam por isso: só o rótulo.
+
+**Mês fechado com um pilar sem fonte** (04/12/2026): o realizado das Missões Guiadas de um mês fechado vem do bloco
+`missoes` do `fechado/AAAAMM.json`, e o painel **confere o mês do arquivo** antes de usar qualquer número — nunca lê o
+`missoes.json` do mês corrente para um mês fechado. Mês fechado sem esse bloco deixa o pilar **"sem dados"**: ele não
+pontua e **não vira zero**, o mês **continua somando os pilares de volume que tem** (o teto do mês cai) e o acumulado
+do trimestre do SV fica **provisório**, com o mês nomeado na Supervisão, no Ranking, no rodapé e em Regras > Dados e
+alertas. Como o que falta só pode **somar** pontos, quem já bate o gatilho de pontos **mantém a posição oficial e o
+"Bateu!"**, e quem não bate fica em **"Incompleto"**, nunca "-". Isso é diferente de um mês fechado **ausente**, que
+continua valendo zero e tirando a posição oficial. Outubro não precisa do bloco: lá a missão entra validada em 100%.
 
 **Consulta do fechamento do mês** (aba Regras > Administração, tópico "Fechamento do mês"): confere um mês já fechado — Consultor (por rota),
 Supervisão (por SV) e Estratégicos (por gerência, só volume) — a partir do `api/v1/fechado/AAAAMM.json`, deixando claro se
