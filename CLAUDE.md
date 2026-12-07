@@ -108,7 +108,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | `backend/scripts/diagnosticar_real.py` | compara o Real da API com o Real do SAC; só leitura | pessoas (PR) |
 | `backend/scripts/reabrir_fechado.py` | volta um mês fechado de oficial para prévia (ajuste único) | pessoas (PR) |
 | `backend/tests/` | testes do back-end, sem rede | pessoas (PR) |
-| `painel-q4/src/` | `motor.js` (cálculo, com a troca de apuração `trocarApuracaoDoMes` e o mês com um pilar sem fonte `mesesPilarIncompleto`/`acumuladoProvisorio`), `adapter.js` (API→motor, `CONFIG` com `pilaresConfig` e `missoesConfig`, Missões Guiadas (`missoesDoMes`, `somaDasMissoes`, `fonteDasMissoes`, `arquivoDasMissoes`, `missoesDoFechado`, **`fonteDoMesDasMissoes`** (porta única da fonte de cada mês), `estadoMissoes`, `missoesEstrat`), textos do mês provisório (`etiquetaProvisorio`, `textoProvisorioJunto`, `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`), consulta do fechamento, pontos da Band da aba Estratégicos (`pontosBand`) e gerador de `.xlsx`), `app.tpl.html` (tela) | pessoas (PR) |
+| `painel-q4/src/` | `motor.js` (cálculo, com a troca de apuração `trocarApuracaoDoMes` e o mês com um pilar sem fonte `mesesPilarIncompleto`/`acumuladoProvisorio`), `adapter.js` (API→motor, `CONFIG` com `pilaresConfig` e `missoesConfig`, Missões Guiadas (`missoesDoMes`, `somaDasMissoes`, `fonteDasMissoes`, `arquivoDasMissoes`, `missoesDoFechado`, **`fonteDoMesDasMissoes`** (porta única da fonte de cada mês), `estadoMissoes`, `missoesEstrat`), textos do mês provisório (`etiquetaProvisorio`, `textoProvisorioJunto`, `mesesProvisorios`, `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`), consulta do fechamento, pontos da Band da aba Estratégicos (`pontosBand`) e gerador de `.xlsx`), `app.tpl.html` (tela) | pessoas (PR) |
 | `painel-q4/data/data.json` | base embutida: canal de cada rota e plano B sem API | `painel-q4/scripts/preparar_dados.py` |
 | `painel-q4/docs/` | **fonte de verdade das regras do incentivo** | pessoas (PR) |
 | `painel-q4/tests/` | testes do motor e do adaptador | pessoas (PR) |
@@ -133,7 +133,7 @@ não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Gui
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 237 testes (58 do motor, 179 do adaptador); precisa de Node 18+
+# testes do painel — 239 testes (58 do motor, 181 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
@@ -689,6 +689,16 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   mês em prévia e pilar sem fonte — saem numa cláusula só, que nomeia o mês uma vez, porque etiqueta, cabeçalho e
   rodapé são de uma linha) na Supervisão, no Ranking, no rodapé e em
   Regras > Dados e alertas, sempre com o mês nomeado.
+  **Etapa 36B (07/12/2026, revisão da IM; só apresentação, nenhuma regra muda):** a **Supervisão** fica com a forma
+  longa (`rotuloProvisorio` sem `curto`: "Acumulado provisório: novembro em prévia e sem Missões"), e o **Ranking**,
+  cuja barra de título tem metade da largura, com a forma **curta** — **"provisório: <meses>"**
+  (`rotuloProvisorio(..., curto)` + `mesesProvisorios`), com o motivo por extenso no `title`. Em troca, o título do
+  bloco de Supervisões **largou o " · provisório"** (quem diz isso é a etiqueta), a barra do Ranking passou a 20 px
+  (`#v-rank .tt`) e a etiqueta de lá a 15 px (`.tag.sm`): medido no painel gerado, **as 26 combinações de canal ×
+  gerência cabem numa linha** em 1920×940 e em 1366×768 (na `main`, 10 delas estouravam). Na mesma etapa, a marca do
+  total do SV (`provisório` / `incompleto`) desceu para a **segunda linha da própria célula** (`.trow .tp.mk`), que
+  antes estourava em toda linha, e ganhou 1 px de fonte; a palavra do provisório sai de `etiquetaProvisorio()`
+  (`marcaTot`, na tela). **O GRID das tabelas não muda** — a marca não entra em nenhum cálculo de coluna.
   ⚠️ **Novembro/26 ainda precisa ser recuperado:** o snapshot dele foi gravado antes desta etapa e a regravação dos
   meses em prévia **não** refaz o cruzamento das missões, então ele **não se resolve sozinho** (veja o PR da etapa 36).
 - **Acumulado do SV:** o adaptador lê os meses fechados do trimestre (`index.json` → `fechados`), cada mês é
@@ -761,7 +771,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 237 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 239 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 244 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.

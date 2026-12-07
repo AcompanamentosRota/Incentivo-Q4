@@ -803,24 +803,40 @@ function textoProvisorioCurto(meses, pilar) {
  * e já vêm cheios: quando os dois motivos são dos mesmos meses (o caso comum), o mês é nomeado uma vez e o texto
  * não cresce. Fonte única das três marcas da tela — nenhuma delas monta texto por conta própria.
  */
-function textoProvisorioJunto(previa, prov, pilar, compacto) {
+function textoProvisorioJunto(previa, prov, pilar) {
   const mesmos = (a, b) => a.length && a.length === b.length && a.every((m) => b.includes(m));
   const pv = (previa || []).slice(), pr = (prov || []).slice();
   const nome = (pilar || PILAR_MISSAO).replace('Missões Guiadas', 'Missões');
   const partes = mesmos(pv, pr)
-    ? [`${listaDeMeses(pv)}${compacto ? ':' : ' em'} prévia e sem ${nome}`]
-    : [listaDeMeses(pv) ? `${listaDeMeses(pv)}${compacto ? ':' : ' em'} prévia` : null,
+    ? [`${listaDeMeses(pv)} em prévia e sem ${nome}`]
+    : [listaDeMeses(pv) ? `${listaDeMeses(pv)} em prévia` : null,
        textoProvisorioCurto(pr, pilar)].filter(Boolean);
   return partes.length ? partes.join(' e ') : null;
 }
 
+/** Os meses provisórios dos dois motivos, sem repetir e em ordem. */
+function mesesProvisorios(previa, prov) {
+  const u = [];
+  for (const m of (previa || []).concat(prov || [])) if (!u.includes(m)) u.push(m);
+  return u.sort((a, b) => a - b);
+}
+
 /**
- * Texto da etiqueta única de acumulado provisório (Supervisão e Ranking). `curto` é para o Ranking, cujo título já
- * diz "provisório": lá a etiqueta traz só o mês e o que falta. Nada provisório devolve null.
+ * Texto da etiqueta única de acumulado provisório (Supervisão e Ranking).
+ * - longo (Supervisão, onde a barra é larga): rótulo + os dois motivos por extenso;
+ * - `curto` (Ranking): **"provisório: <meses>"**. A barra do Ranking tem o nome da tabela, o canal, a
+ *   gerência filtrada e a contagem na mesma linha, e com Segmentada ou com filtro ela não cabia. Aqui a
+ *   etiqueta diz o que importa — que o acumulado é provisório e **qual mês** — e o motivo por extenso
+ *   fica no `title`; em troca, o título larga o " · provisório", que a etiqueta passou a dizer.
+ * Nada provisório devolve null.
  */
 function rotuloProvisorio(previa, prov, pilar, curto) {
-  const t = textoProvisorioJunto(previa, prov, pilar, !!curto);
-  return t ? (curto ? t : `Acumulado provisório: ${t}`) : null;
+  if (curto) {
+    const l = listaDeMeses(mesesProvisorios(previa, prov));
+    return l ? `${etiquetaProvisorio()}: ${l}` : null;
+  }
+  const t = textoProvisorioJunto(previa, prov, pilar);
+  return t ? `Acumulado ${etiquetaProvisorio()}: ${t}` : null;
 }
 
 /** Cláusula do rodapé, dos mesmos dois motivos. Nada provisório devolve null. */
@@ -2481,7 +2497,7 @@ if (typeof module === 'object' && module.exports) {
                      missoesVazias, estadoMissoes, normalizarMissoes, semFonte,
                      arquivoDasMissoes, missoesDoFechado, fonteDoMesDasMissoes,
                      listaDeMeses, etiquetaProvisorio, textoProvisorioCurto, textoProvisorioJunto,
-                     rotuloProvisorio, textoRodapeProvisorio, linhasDoPilarIncompleto,
+                     mesesProvisorios, rotuloProvisorio, textoRodapeProvisorio, linhasDoPilarIncompleto,
                      pilaresDaConsulta, dadosDoFechado, ordemPainel, posicoesDeTela, consultaFechamento, estratDoFechado,
                      tabelaFechamento, filtrarFechamento, contextoFechamento, abasFechamento, nomeArquivoFechamento,
                      VISOES_FECHAMENTO, planilhaXlsx, zipStored, crc32, colunaXlsx, nomeAba,

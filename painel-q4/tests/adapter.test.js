@@ -3439,11 +3439,22 @@ test('36: missoesEstrat usa a MESMA guarda (mês fechado pelo snapshot; sem snap
 
 test('36: os textos do mês provisório saem do adaptador, com o mês nomeado (a tela não escreve nenhum)', () => {
   assert.equal(AM.etiquetaProvisorio(), 'provisório');
-  // etiqueta única das duas abas: a longa traz o rótulo, a curta (Ranking, cujo título já diz "provisório") não
+  // etiqueta única das duas abas: a longa (Supervisão) traz o rótulo e os dois motivos por extenso
   assert.equal(AM.rotuloProvisorio([], [11]), 'Acumulado provisório: sem Missões de novembro');
-  assert.equal(AM.rotuloProvisorio([], [11], null, true), 'sem Missões de novembro');
   assert.equal(AM.rotuloProvisorio([], [10, 11]), 'Acumulado provisório: sem Missões de outubro e novembro');
+  assert.equal(AM.rotuloProvisorio([11], [11]), 'Acumulado provisório: novembro em prévia e sem Missões');
+  // etiqueta CURTA (Ranking, etapa 36B): diz que é provisório e nomeia o mês; o motivo fica no title
+  assert.equal(AM.rotuloProvisorio([], [11], null, true), 'provisório: novembro');
+  assert.equal(AM.rotuloProvisorio([11], [11], null, true), 'provisório: novembro');
+  assert.equal(AM.rotuloProvisorio([10], [11], null, true), 'provisório: outubro e novembro');
+  assert.equal(AM.rotuloProvisorio([11], [], null, true), 'provisório: novembro');
   assert.equal(AM.rotuloProvisorio([], []), null);
+  assert.equal(AM.rotuloProvisorio([], [], null, true), null);
+  // a palavra sai de etiquetaProvisorio: a tela não a escreve
+  assert.ok(AM.rotuloProvisorio([], [11], null, true).startsWith(AM.etiquetaProvisorio() + ': '));
+  // os meses dos dois motivos entram uma vez só e em ordem
+  assert.deepEqual(AM.mesesProvisorios([11], [10, 11]), [10, 11]);
+  assert.deepEqual(AM.mesesProvisorios([], []), []);
   const l = AM.linhasDoPilarIncompleto([{ mes: 11, pilar: 'Missões Guiadas', motivo: 'o snapshot não guarda as missões' }]);
   assert.equal(l.length, 1);
   assert.equal(l[0].titulo, 'novembro: Missões Guiadas sem fonte');
@@ -3475,6 +3486,44 @@ test('36: o rodapé e o cabeçalho são UMA linha: a cláusula curta junta os do
   assert.equal(AM.textoRodapeProvisorio(), null);
   // a cláusula tem de caber na linha do rodapé (a da main tem 74 caracteres)
   assert.ok(AM.textoRodapeProvisorio([11], [11]).length <= 74);
+});
+
+test('36B: a barra do Ranking cabe em uma linha — o título largou o " · provisório" e a etiqueta o diz', () => {
+  const fs = require('fs'), path = require('path');
+  const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../../frontend/desafio-q4.html'), 'utf8');
+  // o título do bloco de Supervisões não escreve mais " · provisório"
+  const linhaTit = tpl.split(/\r?\n/).find((l) => l.includes("$('rk-sv-tt').textContent"));
+  assert.doesNotMatch(linhaTit, /provisório/);
+  assert.match(linhaTit, /ACUM\.faltando\.length \? ' · incompleto' : ''\);$/);   // o "incompleto" continua
+  // quem diz "provisório" agora é a etiqueta, e o texto dela vem do adaptador
+  assert.match(tpl, /\$\('rk-sv-pv'\)\.innerHTML = tagProv\(true\);/);
+  assert.match(tpl, /rotuloProvisorio\(PREVIA, PROV, pilarProv\(\), curto\)/);
+  // a barra do Ranking tem metade da largura das outras abas: título menor e etiqueta estreita
+  assert.match(tpl, /#v-rank \.tt\{font-size:20px\}/);
+  assert.match(tpl, /\.tag\.sm\{font-size:15px;/);
+  assert.match(tpl, /class="tag\$\{curto\?' sm':''\}"/);
+  // o HTML gerado está em dia com o template
+  assert.match(html, /#v-rank \.tt\{font-size:20px\}/, 'rode python painel-q4/scripts/build.py');
+  // nenhum mês, pilar ou motivo digitado na tela
+  assert.doesNotMatch(tpl, /provisório: novembro/);
+});
+
+test('36B: a marca do total do SV fica na segunda linha da célula, e a palavra vem do adaptador', () => {
+  const fs = require('fs'), path = require('path');
+  const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../../frontend/desafio-q4.html'), 'utf8');
+  // uma função só decide a marca; 'provisório' vem de etiquetaProvisorio()
+  assert.match(tpl, /const marcaTot = \(r\)=> incompleto\(r\) \? 'incompleto' : provisorio\(r\) \? etiquetaProvisorio\(\) : '';/);
+  assert.match(tpl, /<div class="tp\$\{marcaTot\(r\)\?' mk':''\}">/);
+  // a tela não escreve mais a palavra do provisório
+  assert.doesNotMatch(tpl, /<span class="na"> provisório<\/span>/);
+  // o CSS empilha dentro da célula e a palavra ganha 1 px (antes era --tf - 2px)
+  assert.match(tpl, /\.trow \.tp\.mk\{flex-direction:column;/);
+  assert.match(tpl, /\.trow \.tp\.mk \.na\{font-size:calc\(var\(--tf\) - 1px\);/);
+  assert.match(html, /\.trow \.tp\.mk\{flex-direction:column;/, 'rode python painel-q4/scripts/build.py');
+  // o GRID das tabelas continua sendo calculado do mesmo jeito (a marca não entra em nenhum cálculo de coluna)
+  assert.doesNotMatch(tpl, /textos:[^\n]*provisório/);
 });
 
 test('36: a tela mostra a marca de provisório na Supervisão, no Ranking, no rodapé e em Dados e alertas', () => {

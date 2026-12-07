@@ -281,7 +281,7 @@ src/assets/                  fontes (fonts.json) e o logo; o resto do painel usa
 data/data.json               base embutida (10/2026): canal das rotas e plano B sem a API
 scripts/build.py             monta o HTML final; embute só as fontes da lista `manter`
 scripts/preparar_dados.py    gera data.json a partir dos dois Excel do SAP
-tests/                       58 testes do motor e 179 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
+tests/                       58 testes do motor e 181 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
                              as duas de outubro foram gravadas com o mínimo do Consultor em 20 e são comparadas com esse mínimo)
 docs/                        regras do incentivo (fonte de verdade)
 ```
@@ -369,8 +369,22 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
   continua. Os textos da tela saem do adaptador (`etiquetaProvisorio`, `textoProvisorioCurto`, `textoProvisorioJunto`,
   `rotuloProvisorio`, `textoRodapeProvisorio`, `linhasDoPilarIncompleto`) e aparecem na Supervisão, no Ranking, no
   rodapé e em Regras > Dados e alertas, sempre com o mês nomeado. Como etiqueta, cabeçalho e rodapé são de **uma
-  linha**, os dois motivos (mês em prévia e pilar sem fonte) saem numa cláusula só, que nomeia o mês uma vez; no
-  Ranking, onde a barra do título é estreita, a etiqueta usa a forma compacta e a classe `.tag.sm`.
+  linha**, os dois motivos (mês em prévia e pilar sem fonte) saem numa cláusula só, que nomeia o mês uma vez.
+- **Etapa 36B (07/12/2026) — só apresentação, nenhum número muda.** Duas correções de tela da revisão da IM:
+  **(1) a barra de título do Ranking.** Os dois quadros do Ranking dividem a largura, então aquela barra tem metade
+  do espaço das outras abas, e título e etiqueta disputavam a mesma linha: com **Segmentada** ela já estourava na
+  `main` (`scrollHeight` 52 contra `clientHeight` 43) e com a etiqueta nova estourava também com gerência filtrada.
+  Agora o título **largou o " · provisório"** e quem diz isso é a etiqueta, na forma curta do adaptador —
+  `rotuloProvisorio(previa, prov, pilar, true)` → **"provisório: novembro"** (os meses dos dois motivos, sem repetir,
+  por `mesesProvisorios`), com o motivo por extenso no `title`. Mais o título do Ranking em 20 px (`#v-rank .tt`) e a
+  etiqueta de lá em 15 px (`.tag.sm`). Medido no painel gerado, nas **26 combinações de canal × gerência**: 0
+  estouram, em 1920×940 e em 1366×768 (na `main`, 10). A **Supervisão**, cuja barra é larga, continua com a forma
+  longa.
+  **(2) a marca do total do SV.** `provisório` (e `incompleto`) ficavam coladas ao número, em 9 px, e estouravam a
+  célula em toda linha (`clientWidth` 47 contra `scrollWidth` 52). Agora a marca desce para a **segunda linha dentro
+  da própria célula** (`.trow .tp.mk`, `flex-direction:column`) e vai a 10 px: 47 × 47, nenhuma linha estoura, e o
+  **GRID das tabelas não muda** — a marca não entra em nenhum cálculo de coluna. A palavra do provisório sai de
+  `etiquetaProvisorio()` (`marcaTot`), e não mais de um literal na tela.
 - **Confrontos:** cada um é apurado com os dados do mês dele (fechado ou corrente); a tela Confrontos tem a escolha do mês.
   **O +5 só entra com o mês fechado (30/10/2026):** os meses anteriores do trimestre e, no período de fechamento da API
   (`meta.fechamento`), o próprio mês de referência. O SV soma o +5 no acumulado. **As rotas da mesa não recebem o +5

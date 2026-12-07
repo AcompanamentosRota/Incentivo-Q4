@@ -77,8 +77,8 @@ button{background:none;border:0;cursor:pointer}
 .panel{flex:1;min-height:0;background:var(--panel);border:1.5px solid rgba(228,0,43,.55);border-radius:22px;box-shadow:0 0 0 1px rgba(255,255,255,.04),0 18px 50px rgba(0,0,0,.5),0 0 40px rgba(228,0,43,.14);display:flex;flex-direction:column;overflow:hidden}
 .ptitle{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700}
 .tag{display:inline-flex;align-items:center;gap:8px;background:#3a2a00;color:#ffe29a;border:1px solid #a47500;border-radius:8px;font-size:17px;font-weight:600;padding:2px 12px}
-/* variante estreita: barra de título do Ranking, que tem pouco espaço ao lado do nome da tabela */
-.tag.sm{font-size:14px;padding:1px 9px;white-space:nowrap}
+/* variante estreita: só a etiqueta do Ranking, que divide uma barra de meia largura com o título */
+.tag.sm{font-size:15px;padding:1px 10px;white-space:nowrap}
 .cols{display:grid;grid-template-columns:80px 250px 170px repeat(5,148px) 120px 1fr;align-items:center}
 .thead{height:50px;flex:none;border-bottom:2px solid rgba(255,255,255,.22);font-size:17px;font-weight:600;color:#d8dbe2;line-height:1.15;background:rgba(255,255,255,.03)}
 .thead>div{padding:0 10px}
@@ -310,6 +310,11 @@ button{background:none;border:0;cursor:pointer}
 .g3{--gc:#ffc84a;--gf:#3a2800;--gt:rgba(255,200,74,.09)}.g4{--gc:#1a5fd0;--gt:rgba(29,123,255,.10)}
 .g5{--gc:#6a3fc8;--gt:rgba(123,63,228,.11)}
 .tt{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700}
+/* Ranking: os dois quadros dividem a largura, então a barra de título tem metade do espaço das outras
+   abas. Com Segmentada e com gerência filtrada o título e a etiqueta disputavam a mesma linha e a barra
+   estourava (já estourava na main, com a etiqueta antiga). 20 px põe as duas numa linha só em todas as
+   combinações de canal e gerência, sem cortar texto. */
+#v-rank .tt{font-size:20px}
 .kp{display:flex;gap:22px;font-size:18px;font-weight:600;color:var(--muted)}.kp b{font-weight:600;font-size:22px;color:#fff;margin-right:6px;letter-spacing:-.01em}.kp .g b{color:#7dffa0}
 .th{display:grid;flex:none;grid-template-rows:34px 28px;border-bottom:2px solid rgba(255,255,255,.3)}
 .hh{grid-row:1 / span 2;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:calc(var(--tf) + 1px);font-weight:600;line-height:1.15;background:rgba(255,255,255,.05);text-align:center;padding:0 4px}
@@ -334,6 +339,11 @@ button{background:none;border:0;cursor:pointer}
 .trow .b{font-weight:600}.trow .m{color:var(--muted)}.trow .ok{color:#7dffa0}
 .trow .na{font-size:calc(var(--tf) - 2px);font-weight:500;color:var(--muted)}
 .trow .tp{font-weight:600;font-size:calc(var(--tf) + 4px);justify-content:center;padding:0}.trow .tp.dash{color:#9aa0ad}
+/* etapa 36B: a marca do total ('provisório' / 'incompleto') não cabia ao lado do número e estourava a
+   célula em toda linha. Ela desce para a segunda linha DENTRO da célula — o número fica do mesmo
+   tamanho, o GRID não muda e a palavra ainda ganha 1 px de fonte. */
+.trow .tp.mk{flex-direction:column;justify-content:center;line-height:1.05}
+.trow .tp.mk .na{font-size:calc(var(--tf) - 1px);line-height:1.05}
 .trow .stc{justify-content:flex-start;padding-left:8px}
 .trow .chip{min-width:24px;padding:0 4px;font-size:calc(var(--tf) - 1px);line-height:18px}
 .trow .stc .pill{font-size:16px;line-height:22px;padding:0 10px 0 7px}
@@ -924,6 +934,9 @@ function celulas(r){
   });
   return h;
 }
+/* marca ao lado do total do SV: 'incompleto' (mês fechado inteiro faltando) ou 'provisório' (mês em prévia
+   ou com um pilar sem fonte). A palavra do provisório vem do adaptador (etiquetaProvisorio). */
+const marcaTot = (r)=> incompleto(r) ? 'incompleto' : provisorio(r) ? etiquetaProvisorio() : '';
 function linha(r){
   const vol = r.volume.atingido, s = statusDe(r), sv = r.cargo==='SV';
   const nome = sv ? `<button class="rbtn" data-sv="${esc(r.nome)}" aria-label="Ver a mesa do ${esc(r.nome)}">${esc(r.nome)}${CHEV}</button>` : `<button class="rbtn" data-rota="${esc(r.id)}" aria-label="Ver detalhe da ${esc(r.nome)}">${esc(r.id)}${CHEV}</button>`;
@@ -931,7 +944,7 @@ function linha(r){
   return `<div class="trow ${s.cls}" style="grid-template-columns:${GRID}"><div class="rk${r.elegivel?'':' fora'}">${r.posTela||'–'}</div>
     <div class="rt">${nome}${segsTag(r)}${trocaTag(r)}</div>
     <div class="rf ${vol?'ok':''}">${r.volume.pctTexto}</div>${celulas(r)}
-    <div class="tp">${tot}${incompleto(r)?'<span class="na"> incompleto</span>':provisorio(r)?'<span class="na"> provisório</span>':''}</div><div class="stc">${s.pill}</div></div>`;
+    <div class="tp${marcaTot(r)?' mk':''}">${tot}${marcaTot(r)?`<span class="na">${esc(marcaTot(r))}</span>`:''}</div><div class="stc">${s.pill}</div></div>`;
 }
 /* ---------- supervisão por gerência ---------- */
 const SPAG = { n:1 };
@@ -1101,9 +1114,10 @@ function renderRank(){
   const svs = SVS.filter(p=>p.canal===st.canal && naGer(p)).sort(ordenaRanking);
   const suf = st.canal + (st.canal==='Segmentada' ? ' (Mini e Mod)' : '') + (st.gc!=='Todas' ? ' · '+st.gc : '');
   $('rk-rt-tt').textContent = `Rotas · ${suf} · ${rts.length} ${rts.length===1?'rota':'rotas'}`;
-  $('rk-sv-tt').textContent = `Supervisões · ${suf} · ${svs.length}` + (MES>10 ? ` · acumulado ${periodoAcum}` : '') + (ACUM.faltando.length ? ' · incompleto' : '')
-    + (PREVIA.length || PROV.length ? ' · provisório' : '');
-  $('rk-sv-pv').innerHTML = tagProv(true);   // o título já diz "provisório": a etiqueta traz o mês e o que falta
+  /* o " · provisório" saiu do título (etapa 36B): quem diz isso agora é a etiqueta, que nomeia o mês. Com
+     Segmentada ou com gerência filtrada o título e a etiqueta não cabiam na mesma linha e a barra estourava. */
+  $('rk-sv-tt').textContent = `Supervisões · ${suf} · ${svs.length}` + (MES>10 ? ` · acumulado ${periodoAcum}` : '') + (ACUM.faltando.length ? ' · incompleto' : '');
+  $('rk-sv-pv').innerHTML = tagProv(true);
   $('rk-rt-h').innerHTML = RKCAB('Rota'); $('rk-sv-h').innerHTML = RKCAB('Supervisão');
   $('rk-rt').innerHTML = listaRk(rts, R.premiadas.RT[st.canal], false);
   $('rk-sv').innerHTML = listaRk(svs, R.premiadas.SV[st.canal], true);
