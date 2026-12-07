@@ -242,6 +242,15 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   aqui e no documento de regras até a v4.3, foi um lançamento errado na base: a correção para o 2894 é a etapa 32
   (documento de regras v4.4, informada pela IM em 30/11/2026) e **não muda a regra**, só o código que entrou.
   Trocar o CSV **basta**: o gerador não guarda realizado nenhum e o número se recompõe na rodada seguinte.
+  **Produto que volta ao estoque entra como ACRÉSCIMO (07/12/2026, informada pela Karen; documento de regras v4.7,
+  seção 4):** é o sentido de volta da regra acima. Produto que **retorna** ao estoque e é **recomprado** entra de
+  novo na base **sem que o outro saia** — o cliente fica elegível nos **dois** produtos da missão —, e o critério
+  continua sendo que a base reconcilie com a cobertura do SAC. Acrescentar par elegível **não inventa número**: ele
+  só conta se a cobertura mostrar a compra, e como **nada é removido** nenhuma rota ou supervisão pode **perder**
+  ponto. Caso de referência: **6 clientes da rota 421** recuperaram o **3387** em **novembro/26** (base de 3.963
+  para 3.969 pares; 3387 de 101 para 107 clientes), a rota foi de 10 para 16 realizações e a supervisão dela, de 3
+  para 5 pontos no pilar, sem mexer em nenhuma outra rota. O par duplo já era o padrão: 102 dos 1.879 clientes de
+  "Aumente a Família" têm dois produtos, 79 deles exatamente esse par.
   Enquanto a comparação com o `AM_FAT_BND_GM_PROGRESSO_TAREFA`
   (`missoes.COMPARAR_COM_PROGRESSO_TAREFA`) estiver ligada, uma troca de produto **faz a fonte antiga divergir**,
   porque ela apura pela lista de produtos velha: é aviso esperado, não erro, e não se mexe no limiar nem na base
