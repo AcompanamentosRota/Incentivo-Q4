@@ -1,4 +1,18 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.6 (04/12/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.7 (07/12/2026)
+
+**v4.7:** **produto que volta ao estoque entra como ACRÉSCIMO na base das Missões Guiadas** (decisão da Karen,
+informada em 07/12/2026; seção 4). É o **sentido de volta** da regra da v4.2, que trata do produto que **sai** por
+falta na empresa: quando o produto **retorna** ao estoque e o cliente **recompra**, o código **entra de novo na base
+de elegíveis sem que o outro saia** — o cliente fica elegível nos **dois** produtos da missão, e nenhum par
+existente é removido. As duas regras são os dois sentidos do mesmo movimento e não se contradizem. O critério
+**continua sendo o da v4.2**: a base tem de reconciliar integralmente com a cobertura do SAC — acrescentar um par
+elegível **não cria realização nenhuma**, porque o par só conta se a cobertura mostrar que aquele cliente comprou
+aquele produto no mês; se não comprou, fica elegível e não coberto, e soma zero. E como **nada é removido**,
+nenhuma rota e nenhuma supervisão pode **perder** ponto por um acréscimo: só ficar igual ou subir. O próprio
+formato da base já previa o caso — em novembro/26, em "Aumente a Família", **102 dos 1.879 clientes** têm dois
+produtos, e **79 deles** têm exatamente o par do caso de referência. Caso de referência: **6 clientes da rota 421**
+recuperaram o produto **3387** em **novembro/26** (seção 4). Nenhuma outra regra muda: faixas, pilares, gatilhos,
+confrontos e ranking continuam como estão.
 
 **v4.6:** **pilar sem fonte num mês FECHADO não zera o mês** (decisão informada pela IM em 04/12/2026; seções 4 e 8).
 O arquivo das Missões Guiadas é de **um mês só** e não congela com o fechamento: em 03/12/2026 a API virou para
@@ -265,6 +279,18 @@ contam de novo**.
   o 2167 saiu e o **2894** entrou, mesma lista de 70 clientes, e os 6 realizados e 1 online do 2167 foram
   descartados. O código **2897**, registrado aqui até a v4.3, foi um lançamento errado na base: a correção para o
   2894 é da v4.4 (informada pela IM em 30/11/2026) e **não muda a regra** — muda só o código que entrou.
+- **Produto que volta ao estoque entra como acréscimo (Karen, 07/12/2026).** É o sentido de volta do item acima.
+  Quando o produto que havia saído **retorna** ao estoque e o cliente **recompra**, o código **entra de novo na
+  base** e **o que já estava lá não sai**: o cliente fica elegível nos **dois** produtos da missão. O critério é o
+  mesmo da v4.2 — a base tem de reconciliar integralmente com a cobertura do SAC —, e por isso o acréscimo é
+  seguro: um par elegível **não vira número por existir**, só conta se a cobertura mostrar a compra daquele
+  cliente naquele produto no mês; sem compra, fica elegível e não coberto, somando zero. Como **nada é removido**,
+  nenhuma rota e nenhuma supervisão pode **perder** ponto por causa de um acréscimo. O par duplo já é o padrão da
+  base: em novembro/26, em "Aumente a Família", **102 dos 1.879 clientes** têm dois produtos e **79 deles** têm
+  exatamente o par deste caso. Caso de referência: em novembro/26 **6 clientes da rota 421** voltaram a ser
+  elegíveis no **3387** (a base foi de 3.963 para 3.969 pares e o 3387, de 101 para 107 clientes), **sem nenhuma
+  linha removida**. Medido em 07/12/2026 na cobertura do mês: **as 6 compras existem**, a rota 421 vai de 10 para
+  16 realizações e a supervisão dela, de **3 para 5 pontos** no pilar; **nenhuma outra rota muda**.
 - **Contagem.** Real e Online das missões são contados por **par distinto cliente + produto**: a base de origem
   pode trazer o mesmo par em mais de um bloco.
 - **Mês fechado: o número vem do snapshot (IM, 04/12/2026).** O arquivo das missões é de **um mês só** e, quando a API
