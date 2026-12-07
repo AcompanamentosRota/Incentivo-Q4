@@ -45,12 +45,14 @@ do pilar junto com o volume e a cobertura, e o painel lê um mês fechado DAQUI,
 
 Regras do bloco:
   - só entra quando o `missoes.json` da rodada é do MESMO `anomes` do snapshot (nunca o de outro mês);
-  - NUNCA é apagado por uma regravação que não o traz: a regravação de um mês em prévia reconsulta o volume daquele mês
-    (`scripts/gerar.py` -> `montar_mes`) e não refaz o cruzamento das missões, então o bloco que já está no arquivo é
-    preservado. Sem isso, a primeira regravação depois do fechamento apagaria o número;
-  - snapshot sem o bloco (outubro, novembro e qualquer arquivo gravado antes de 12/2026): o painel mostra o pilar
-    "indisponível" naquele mês e marca o acumulado do SV como provisório — nunca zero, nunca o número de outro mês.
-    Outubro é exceção e não precisa do bloco: lá a missão entra validada em 100% pela regra do mês.
+  - a regravação de um mês em prévia REFAZ o cruzamento daquele mês (`scripts/gerar.py` -> `_missoes_da_previa`), então
+    ela traz o bloco e o número se recompõe sozinho na primeira rodada de carga completa;
+  - NUNCA é apagado por uma regravação que não o traz (`preservar_missoes`): quando a base de elegíveis do mês não
+    existe, está ilegível ou a cobertura falha, a rodada segue sem o documento e o bloco que já está no arquivo fica.
+    Sem isso, uma regravação sem as missões apagaria o número;
+  - snapshot sem o bloco (outubro e qualquer arquivo gravado antes de 12/2026): o painel mostra o pilar "indisponível"
+    naquele mês e marca o acumulado do SV como provisório — nunca zero, nunca o número de outro mês. Outubro é exceção
+    e não precisa do bloco: lá a missão entra validada em 100% pela regra do mês.
 """
 from __future__ import annotations
 
@@ -126,8 +128,9 @@ def montar(arquivos: dict[str, dict], gerado_em: str) -> dict:
 
 
 def preservar_missoes(snap: dict, existente: dict | None) -> list[str]:
-    """Mantém no snapshot novo o bloco `missoes` que o anterior já tinha, quando a rodada não o traz (é o caso da
-    regravação de um mês em prévia, que reconsulta só o volume). Devolve avisos. Altera `snap` no lugar."""
+    """Mantém no snapshot novo o bloco `missoes` que o anterior já tinha, quando a rodada não o traz: base de
+    elegíveis do mês ausente ou ilegível, cobertura indisponível, ou um snapshot gravado por uma rodada que não
+    cruzava mês passado. Devolve avisos. Altera `snap` no lugar."""
     anterior = (existente or {}).get("missoes")
     if snap.get("missoes") is not None or not isinstance(anterior, dict):
         return []
@@ -282,8 +285,9 @@ def regravar(destino: Path, anomes: str, arquivos: dict[str, dict], gerado_em: s
         return [], [f"{rel} não foi regravado: a consulta veio em {ref['anomes']} "
                     f"(fechamento = {bool(ref.get('fechamento'))})"]
     snap = montar(arquivos, gerado_em)
-    # a reconsulta de um mês passado traz só o volume: o realizado das Missões que já está no arquivo é preservado
-    # (apagá-lo seria perder o único lugar onde ele existe depois da virada do mês).
+    # a reconsulta de um mês passado refaz o cruzamento das Missões (scripts/gerar.py -> _missoes_da_previa); quando
+    # ela não o traz, o realizado que já está no arquivo é preservado (apagá-lo seria perder o único lugar onde ele
+    # existe depois da virada do mês).
     avisos = preservar_missoes(snap, existente)
     erros = conferir(snap, arquivos) + validacao.validar(arquivos, *_anterior_do_snapshot(existente))[0]
     if erros:

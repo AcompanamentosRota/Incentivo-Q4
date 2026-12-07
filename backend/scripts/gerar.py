@@ -17,6 +17,12 @@ quando o Back Office marca o mês no botão da Administração do painel, que gr
 frontend/ajustes.json — nunca por data no código (gerador/fechado.py). Falha aqui vira aviso: a rodada normal
 continua.
 
+A regravação de um mês em prévia refaz também o CRUZAMENTO das Missões Guiadas daquele mês (base de elegíveis x
+cobertura, _missoes_da_previa), para o snapshot guardar o realizado do pilar: o v1/missoes.json é de um mês só e,
+depois da virada, o número daquele mês não existe em mais lugar nenhum. O documento do mês passado entra SÓ no
+dicionário daquele mês; o v1/missoes.json publicado continua sendo o do mês de referência. Base do mês ausente,
+ilegível ou cobertura vazia: nada é gravado, o bloco que já estiver no snapshot é preservado e fica o aviso.
+
 Base do dia (--base-dia, gerador/base_dia.py): a primeira rodada do dia faz a carga completa e guarda tudo menos o
 Online nesse arquivo; as seguintes consultam só o Online (o Real é até ontem e não muda no dia). Uma consulta barata do
 Real por agrupador confere a base a cada rodada: se o Real mudou, carga completa de novo. --completa força a carga
@@ -153,42 +159,88 @@ def _missoes_do_mes(ajustes, anomes: str) -> list[str] | None:
     return [c for c in contam if isinstance(c, str) and c.strip()] if isinstance(contam, list) and contam else None
 
 
-def _missoes(cons, dados, ajustes, rota: str | None, log, pasta_base=None) -> tuple[dict | None, list[str]]:
+def _missoes(cons, dados, ajustes, rota: str | None, log, pasta_base=None, anomes: str | None = None,
+             passado: bool = False) -> tuple[dict | None, list[str]]:
     """v1/missoes.json pelo CRUZAMENTO entre a base de elegíveis e a cobertura por cliente x produto
     (gerador/missoes.py; decisão informada pela Karen em 17/11/2026), mais a rede de segurança da transição.
 
-    Devolve (documento, avisos). Documento None = a rodada segue com o missoes.json anterior (falha de consulta).
-    Base do mês ausente ou ilegível: documento SEM missões, com a razão — o pilar fica "sem dados" no painel e
-    nunca herda o número do mês anterior (P6).
+    `anomes`: o mês a cruzar (padrão: o da rodada). `carregar_base` e `carregar_cobertura_missoes` já recebem o
+    mês, então um mês ENCERRADO não precisa de nada novo no OData.
+
+    `passado = True` (regravação de um mês em prévia, scripts/gerar.py -> montar_mes) muda duas coisas, e só
+    elas:
+      - a rede de segurança (AM_FAT_BND_GM_PROGRESSO_TAREFA) NÃO é consultada: ela apura pelo mês corrente e só
+        produziria divergência falsa contra um mês passado;
+      - nada parcial é gravado. Base ausente, ilegível ou cobertura vazia devolvem None, e o bloco `missoes` que
+        já estiver no snapshot é preservado (gerador/fechado.py -> preservar_missoes). Um bloco com zero ou com
+        parte das missões é PIOR que a ausência dele: a ausência o painel já sabe tratar ("indisponível",
+        acumulado provisório, sem pontuar), um zero ele mostraria como resultado.
+
+    Devolve (documento, avisos). Documento None = nada a gravar: no mês da rodada fica o missoes.json anterior;
+    num mês em prévia fica o bloco que o snapshot já tem. No mês da rodada, base ausente ou ilegível dá um
+    documento SEM missões, com a razão — o pilar fica "sem dados" no painel e nunca herda o número do mês
+    anterior (P6).
     """
     from gerador import fontes
-    anomes = dados.cal.anomes
+    anomes = anomes or dados.cal.anomes
     base = gm.carregar_base(anomes, pasta=pasta_base, contam=_missoes_do_mes(ajustes, anomes))
     progresso, avisos = None, []
-    if gm.COMPARAR_COM_PROGRESSO_TAREFA:
+    if gm.COMPARAR_COM_PROGRESSO_TAREFA and not passado:
         try:
             progresso = fontes.carregar_missoes(cons, rota)
         except Exception as erro:  # noqa: BLE001 - a rede de segurança nunca derruba a rodada
             avisos.append(f"Missões Guiadas: fonte antiga não consultada ({erro}); sem comparação nesta rodada")
     if not base.ok:
+        if passado:
+            return None, [f"Missões Guiadas de {anomes}: {base.erro} ({base.arquivo}); o bloco do snapshot "
+                          "daquele mês não foi refeito"]
         avisos.append(f"Missões Guiadas sem dados: {base.erro} ({base.arquivo}). O pilar não pontua neste mês.")
         return api.montar_missoes([], anomes, "cobertura", gm.bloco_base(base)), avisos
     cobertura = fontes.carregar_cobertura_missoes(cons, anomes, base.produtos, rota)
     if cobertura is None:
-        avisos.append("Missões Guiadas: cobertura por cliente x produto indisponível no modelo; "
-                      "fica o missoes.json anterior")
+        avisos.append(f"Missões Guiadas de {anomes}: cobertura por cliente x produto indisponível no modelo; "
+                      f"fica o {'bloco do snapshot' if passado else 'missoes.json'} anterior")
         return None, avisos
+    if passado and not cobertura:
+        return None, [f"Missões Guiadas de {anomes}: a cobertura por cliente x produto do mês veio vazia "
+                      f"({len(base.pares)} par(es) elegível(is) na base); o bloco do snapshot daquele mês não "
+                      "foi refeito"]
     missoes, avisos_cruz, acima = gm.cruzar(base, cobertura, {c.pv: c.rota for c in dados.clientes})
     avisos += avisos_cruz + gm.conferir_invariante(missoes, base, cobertura)
     comparacao = gm.comparar(missoes, progresso, mapeamento.OBJ_MISSOES)
     avisos += gm.avisos_da_comparacao(comparacao)
-    log.info("Missões Guiadas (cruzamento): base %s com %d par(es) em %d produto(s); %d missão(ões), "
-             "%d realização(ões) e %d online", base.arquivo, len(base.pares), len(base.produtos), len(missoes),
-             sum(m["realizado"] for m in missoes), sum(m["realizado_online"] for m in missoes))
+    log.info("Missões Guiadas (cruzamento) de %s: base %s com %d par(es) em %d produto(s); %d missão(ões), "
+             "%d realização(ões) e %d online", anomes, base.arquivo, len(base.pares), len(base.produtos),
+             len(missoes), sum(m["realizado"] for m in missoes), sum(m["realizado_online"] for m in missoes))
     if base.ignoradas:
         log.warning("Aviso: Missões Guiadas: %d linha(s) da base ignorada(s): %s", base.total_ignoradas,
                     ", ".join(f"{k} ({v})" for k, v in sorted(base.ignoradas.items())))
     return api.montar_missoes(missoes, anomes, "cobertura", gm.bloco_base(base), comparacao, acima), avisos
+
+
+def _missoes_da_previa(arquivos: dict[str, dict], cons, dados, ajustes, anomes: str, log,
+                       pasta_base=None) -> list[str]:
+    """Põe o v1/missoes.json de um mês ENCERRADO no dicionário DAQUELE MÊS (o que vai para
+    gerador/fechado.py -> montar/missoes_do_mes), refazendo o cruzamento com a base de elegíveis do mês.
+
+    Sem isto ninguém escreve o bloco `missoes` de um mês que já virou: a etapa 36 passou a LER e a preservar o
+    bloco, e a reconsulta de um mês em prévia trazia só o volume.
+
+    O documento é de um mês PASSADO e NUNCA pode encostar no `arquivos` da rodada, que é o que vai para o
+    api/v1/missoes.json publicado — por isso ele entra só no dicionário que `montar_mes` devolve, e esta função
+    recusa um dicionário que não seja do mês pedido. Falha de consulta vira aviso: a rodada segue e o bloco que
+    já estiver no snapshot é preservado. Devolve avisos.
+    """
+    ref = arquivos["v1/index.json"]["mes_referencia"]
+    if ref["anomes"] != anomes:   # fechado.regravar também recusa; aqui é para não montar o documento errado
+        return [f"Missões Guiadas de {anomes}: a consulta veio em {ref['anomes']}; o cruzamento não foi refeito"]
+    try:
+        doc, avisos = _missoes(cons, dados, ajustes, None, log, pasta_base, anomes=anomes, passado=True)
+    except Exception as erro:  # noqa: BLE001 - nunca derruba a rodada
+        return [f"Missões Guiadas de {anomes} não foram refeitas ({erro}); fica o bloco que o snapshot já tem"]
+    if doc is not None:
+        arquivos["v1/missoes.json"] = doc
+    return avisos
 
 
 def main() -> int:
@@ -234,6 +286,7 @@ def main() -> int:
     # consulta de um mês já encerrado, para regravar o snapshot de um mês em prévia (--rota e --replay não regravam)
     montar_mes = None
     avisos_exclusao: list[str] = []   # P4: "saiu menos que o declarado" nos meses em prévia (vai para o index.json)
+    avisos_previa: list[str] = []     # Missões Guiadas dos meses em prévia (vai para o index.json)
     assinatura, incremental = None, False
     cons = None
     try:
@@ -264,7 +317,10 @@ def main() -> int:
             def montar_mes(anomes: str) -> dict[str, dict]:
                 d = fontes.carregar(cons, agora, ref=_primeiro_dia(anomes))
                 avisos_exclusao.extend(exclusoes.conferir_ou_parar(d.exclusoes, anomes, log))
-                return api.montar(d)
+                arq = api.montar(d)
+                # o realizado das Missões daquele mês, para o snapshot: só neste dicionário, nunca no publicado
+                avisos_previa.extend(_missoes_da_previa(arq, cons, d, ajustes, anomes, log, args.base_missoes))
+                return arq
     except Exception as erro:  # noqa: BLE001
         log.error("Falha ao montar os dados: %s", erro)
         _github_output(mudou="false")
@@ -311,8 +367,10 @@ def main() -> int:
         _github_output(mudou="false")
         return 2
 
-    if avisos_exclusao:   # avisos da exclusão nos meses em prévia entram no registro da rodada
-        arquivos["v1/index.json"]["avisos"] = arquivos["v1/index.json"]["avisos"] + avisos_exclusao
+    if avisos_exclusao or avisos_previa:   # avisos dos meses em prévia (exclusão e Missões) entram no registro
+        arquivos["v1/index.json"]["avisos"] = arquivos["v1/index.json"]["avisos"] + avisos_exclusao + avisos_previa
+        for a in avisos_previa:
+            log.warning("Aviso: %s", a)
     total = sum(len(saida.serializar(o)) for o in arquivos.values())
     log.info("%d arquivos, %.2f MB no total", len(arquivos), total / 1e6)
     gravados, apagados = saida.gravar_api(destino, arquivos)
