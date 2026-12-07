@@ -68,7 +68,11 @@ Incentivo-Q4/
    `api/v1/fechado/AAAAMM.json` com meta e realizado do mês que fechou, por rota, mais os totais por gerência e da
    empresa, a cobertura e — desde 12/2026 — o realizado das **Missões Guiadas** daquele mês. O `missoes.json` é de um
    mês só e passa a ser o do mês novo quando a API vira, então é esse bloco que guarda o número do mês fechado. Esse arquivo nasce em **prévia**: até o fechamento do **flash de vendas** (em torno do dia 12) os números
-   ainda mudam, porque notas são canceladas e retornadas, e cada execução consulta o mês de novo e regrava o arquivo.
+   ainda mudam, porque notas são canceladas e retornadas, e cada execução de **carga completa** consulta o mês de novo
+   e regrava o arquivo — inclusive refazendo o **cruzamento das Missões Guiadas** daquele mês (desde 12/2026), que é o
+   que recompõe o bloco de um mês já virado. Base de elegíveis do mês ausente, ilegível ou cobertura indisponível:
+   nada é gravado, o bloco que já estiver no arquivo é preservado e fica o aviso — nunca um bloco com zero ou pela
+   metade.
    Ele só vira **oficial** (e nunca mais muda) quando o Back Office marca, na Administração do painel, que o flash
    daquele mês fechou — nunca por data no código. É desse arquivo que sai o acumulado do trimestre.
    Formato em [API.md](API.md).
@@ -117,6 +121,8 @@ do trimestre do SV fica **provisório**, com o mês nomeado na Supervisão, no R
 alertas. Como o que falta só pode **somar** pontos, quem já bate o gatilho de pontos **mantém a posição oficial e o
 "Bateu!"**, e quem não bate fica em **"Incompleto"**, nunca "-". Isso é diferente de um mês fechado **ausente**, que
 continua valendo zero e tirando a posição oficial. Outubro não precisa do bloco: lá a missão entra validada em 100%.
+Um mês em **prévia** sem o bloco se recompõe sozinho na primeira **carga completa** (o gerador refaz o cruzamento
+daquele mês); um mês já **selado** não, porque o arquivo oficial nunca mais é tocado.
 
 **Consulta do fechamento do mês** (aba Regras > Administração, tópico "Fechamento do mês"): confere um mês já fechado — Consultor (por rota),
 Supervisão (por SV) e Estratégicos (por gerência, só volume) — a partir do `api/v1/fechado/AAAAMM.json`, deixando claro se

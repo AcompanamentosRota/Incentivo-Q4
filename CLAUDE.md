@@ -103,7 +103,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | `backend/gerador/missoes.py` | Missões Guiadas: carga e validação da base de elegíveis, cruzamento com a cobertura, invariante e rede de segurança (funções puras) | pessoas (PR) |
 | `backend/dados/missoes/AAAAMM.csv` | base de clientes elegíveis do mês, **montada à mão**: `missao;cod_produto;cod_cliente`. Tem código de cliente: nunca vai para a API | pessoas (PR), antes do dia 1 |
 | `backend/odata/` | cliente OData, copiado do projeto da TI | pessoas (PR), replicando a TI |
-| `backend/scripts/gerar.py` | gera a API | — |
+| `backend/scripts/gerar.py` | gera a API; `_missoes` (cruzamento das Missões de um mês qualquer) e `_missoes_da_previa` (o do mês em prévia, só no dicionário dele) | pessoas (PR) |
 | `backend/scripts/servir.py` | sobe o site local como no Pages | — |
 | `backend/scripts/diagnosticar_real.py` | compara o Real da API com o Real do SAC; só leitura | pessoas (PR) |
 | `backend/scripts/reabrir_fechado.py` | volta um mês fechado de oficial para prévia (ajuste único) | pessoas (PR) |
@@ -139,7 +139,7 @@ node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
-# testes do back-end — 244 testes, sem rede (Datasphere falso e simulado)
+# testes do back-end — 260 testes, sem rede (Datasphere falso e simulado)
 cd backend && python -m unittest discover -s tests -t .
 
 # Real do Total Band da API x Real do SAC (só leitura; relatório em saida/descoberta/)
@@ -677,8 +677,8 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   usam essa porta — ninguém chama `fonteDasMissoes` direto, e há teste varrendo a tela e o código.
   **(2) O snapshot guarda o realizado.** `fechado/AAAAMM.json` ganhou o bloco opcional `missoes` (o `missoes.json`
   daquele mês, como está), gravado no mesmo fechamento do volume e da cobertura, só quando o `anomes` bate, e
-  **nunca apagado** por uma regravação que não o traz (`fechado.preservar_missoes`): a reconsulta de um mês em prévia
-  traz só o **volume**. Formato em `API.md`, por acréscimo.
+  **nunca apagado** por uma regravação que não o traz (`fechado.preservar_missoes`). Formato em `API.md`, por
+  acréscimo. **Desde a etapa 38 (07/12/2026) a regravação de um mês em prévia também o ESCREVE** (abaixo).
   **(3) Mês fechado sem o bloco não zera o mês.** O pilar fica "sem dados", o mês soma os pilares de volume que tem
   (o teto cai) e o acumulado do SV fica **provisório**: campo próprio `mesesPilarIncompleto` na entrada do motor e
   `acumuladoProvisorio` na saída, **nunca** `mesesIncompletos` (que é "o mês inteiro faltou" e continua zerando).
@@ -699,8 +699,21 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   total do SV (`provisório` / `incompleto`) desceu para a **segunda linha da própria célula** (`.trow .tp.mk`), que
   antes estourava em toda linha, e ganhou 1 px de fonte; a palavra do provisório sai de `etiquetaProvisorio()`
   (`marcaTot`, na tela). **O GRID das tabelas não muda** — a marca não entra em nenhum cálculo de coluna.
-  ⚠️ **Novembro/26 ainda precisa ser recuperado:** o snapshot dele foi gravado antes desta etapa e a regravação dos
-  meses em prévia **não** refaz o cruzamento das missões, então ele **não se resolve sozinho** (veja o PR da etapa 36).
+- **Mês em prévia refaz o cruzamento das Missões (07/12/2026, etapa 38; resolve a recuperação de novembro/26):** a
+  regravação de um mês em prévia (`scripts/gerar.py` → `montar_mes`) passou a refazer também o **cruzamento das
+  Missões daquele mês** e a pôr o documento no dicionário **daquele mês**, como `v1/missoes.json`, para
+  `fechado.missoes_do_mes` gravar o bloco. Com isso um mês em prévia sem o bloco **se recompõe sozinho na primeira
+  carga completa**, sem ninguém escrever em `api/v1/` à mão. Peças: `_missoes(..., anomes=, passado=True)` (o mês
+  virou parâmetro) e `_missoes_da_previa` (porta única, recusa dicionário que não seja do mês pedido).
+  **A armadilha, e o motivo da etapa:** o documento é de um mês PASSADO e **nunca** pode encostar no `arquivos` da
+  rodada, que é o que vai para o `api/v1/missoes.json` publicado — há teste de rodada completa prendendo as duas
+  coisas (publicado = mês de referência; bloco = mês dele). **Nada parcial:** base do mês ausente, ilegível ou
+  cobertura vazia/indisponível **não gravam bloco nenhum** — fica o `preservar_missoes`, com aviso no log e no
+  `index.json`; um bloco com zero é pior que a ausência, que o painel já sabe tratar. A **rede de segurança**
+  (`missoes.COMPARAR_COM_PROGRESSO_TAREFA`) **não roda** para mês passado: ela apura pelo mês corrente e só daria
+  divergência falsa. **Mês selado não é tocado** (`em_previa` nem o lista), então o bloco tem de estar lá **antes**
+  do selo. **Custo:** uma consulta a mais por mês em prévia, só em **carga completa** (medido em 07/12/2026 na API
+  real: 139 s → 194 s); `fechado.em_previa` continua limitando a 3 meses.
 - **Acumulado do SV:** o adaptador lê os meses fechados do trimestre (`index.json` → `fechados`), cada mês é
   calculado com os pilares e os confrontos dele, e o motor recebe todos os meses até o vigente. Mês fechado ausente
   ou com falha: aviso, acumulado "incompleto" (`mesesIncompletos` na entrada do motor) e SV sem posição oficial.
@@ -773,7 +786,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
    mudança esperada.
 3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 239 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
-4. `cd backend && python -m unittest discover -s tests -t .` — 244 passando.
+4. `cd backend && python -m unittest discover -s tests -t .` — 260 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
 6. O diff **não** contém `api/v1/` nem `frontend/ajustes.json` (exceção: PR que muda de propósito a chave `campari`,
    e só ela mais o `atualizado_em`).

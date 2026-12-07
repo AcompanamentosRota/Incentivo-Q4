@@ -22,7 +22,7 @@ Medido na API de 02/12/2026, antes da virada: **70 pontos de Missões em 19 das 
 Para isso não acontecer de novo, o realizado das Missões de um mês passa a ser **guardado no snapshot do mês fechado**
 (`fechado/AAAAMM.json` → bloco `missoes`), no mesmo fechamento em que o volume e a cobertura são guardados, e um mês
 fechado é lido **dali**. **Outubro é exceção e não precisa de snapshot:** lá a missão entra validada em 100% pela
-regra do mês. A **pendência 6 está resolvida**; novembro/26 ainda precisa ter o bloco recuperado (seção 8).
+regra do mês. A **pendência 6 está resolvida**; a recuperação de novembro/26 saiu em 07/12/2026 (seção 8, item 6).
 Nenhuma outra regra muda: faixas, pilares, gatilhos, confrontos e o ranking continuam exatamente como estão.
 
 **v4.5:** **os coringas 4 e 5 de dezembro são os mesmos de novembro** (decisão informada pela Karen em 03/12/2026;
@@ -504,10 +504,12 @@ ser guardado no **snapshot do mês fechado**, junto com o volume e a cobertura.
    (`fechado/AAAAMM.json` → bloco `missoes`) e um mês fechado é lido dali, com o `anomes` sempre conferido; mês fechado
    **sem** o bloco deixa o pilar "sem dados", **não zera o mês** (o teto dele cai) e marca o acumulado do SV como
    **provisório**, com o mês nomeado. Quem já bate o gatilho de pontos mantém a posição oficial, porque o que falta só
-   pode somar. ⚠️ **Falta recuperar novembro/26:** o snapshot dele foi gravado antes desta etapa e não tem o bloco, e a
-   regravação dos meses em prévia reconsulta só o **volume** — ela não refaz o cruzamento das missões, então novembro
-   **não se resolve sozinho**. Enquanto isso o acumulado do trimestre fica provisório e 82 pontos de Missões (21 das 35
-   supervisões, medidos em 04/12/2026) ficam fora. ⚠️ Falta também decidir se o `-` do status quando **o gatilho de
+   pode somar. ~~⚠️ Falta recuperar novembro/26.~~ **RESOLVIDO em 07/12/2026** (implementação, nenhuma regra nova):
+   a regravação de um mês em **prévia** passou a refazer o **cruzamento das Missões daquele mês**, então novembro se
+   recompõe sozinho na primeira **carga completa** — medido na API de 07/12/2026: os **82 pontos de Missões em 21 das
+   35 supervisões** voltam e a soma dos 35 acumulados vai de **957 para 1039**. Um mês já **selado** não se recompõe
+   (o arquivo oficial não é mais tocado), então **o selo de novembro só pode ser marcado depois que o bloco estiver
+   lá**. ⚠️ Falta também decidir se o `-` do status quando **o gatilho de
    volume** não bate deve virar "Incompleto": hoje não vira, porque o pilar que falta soma pontos e nunca volume, e o
    `conferir` do motor exige "-" sem o gatilho de volume.
 7. **Missões Guiadas com casa decimal nas abas Rota e Supervisão (30/11/2026):** nos **Estratégicos** e na planilha a
