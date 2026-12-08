@@ -1241,7 +1241,8 @@ test('ajustes: navegador diferente do publicado => vale por cima, item a item, e
       ['Confronto de outubro: Sv. Fx.1 · Mista × Sv. Fx.4 · Mista', 'pilar Sucos', 'não existe'],
     ]);
     // em uso: o publicado com as diferenças do navegador (o X2 e o mínimo do SV continuam vindo do publicado)
-    assert.deepEqual(aj.ativo.regras.gatilhoPontos, { SV: 60, RT: 18 });
+    // o mínimo da Band (02/12/2026) não está em nenhum dos dois arquivos: fica no padrão do motor, nunca sumindo
+    assert.deepEqual(aj.ativo.regras.gatilhoPontos, { SV: 60, RT: 18, BAND: A.MotorPadrao.gatilhoPontos.BAND });
     assert.deepEqual(aj.ativo.canais, { X2: { canal: 'Segmentada', sub: 'Mini' }, X3: { canal: 'Mista', sub: null } });
     assert.deepEqual(aj.ativo.confrontos, []);
     assert.deepEqual(Object.keys(ler().itens), ['regras:gatilhoPontos.RT', 'canais:X3', 'confrontos:10|Sv. Fx.1#Mista|Sv. Fx.4#Mista']);
@@ -1276,7 +1277,7 @@ test('ajustes: o formulário abre com o estado em uso e "Alterações para publi
     // a tela aplica o ativo nas REGRAS e abre o formulário com elas: mínimo 18 (navegador) e SV 60 (publicado)
     const regras = JSON.parse(JSON.stringify(A.MotorPadrao));
     aplicarAjustes(aj.ativo, JSON.parse(JSON.stringify(CONFIG)), regras);
-    assert.deepEqual(regras.gatilhoPontos, { SV: 60, RT: 18 });
+    assert.deepEqual(regras.gatilhoPontos, { SV: 60, RT: 18, BAND: A.MotorPadrao.gatilhoPontos.BAND });
     // formulário sem mexer = estado em uso: a lista para publicar é só o que o navegador muda
     assert.deepEqual(A.diferencasAjustes(aj.publicado, aj.ativo).map((d) => d.chave), ['regras:gatilhoPontos.RT']);
     // o admin volta o mínimo para o publicado (25) e muda o bônus para 6: só o bônus fica na lista (o que já está publicado não aparece)
@@ -1381,16 +1382,19 @@ test('mínimo do Consultor: sem nenhum ajuste (ajustes.json ausente ou ilegível
   }
 });
 
-test('mínimo de pontos: o texto exibido não tem 17, 20 nem 60 fixos (usa R.gatilhoPontos)', () => {
+test('mínimo de pontos: o texto exibido não tem 17, 20, 40 nem 60 fixos (usa R.gatilhoPontos)', () => {
   const fs = require('fs'), path = require('path');
   const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8').replace(/<style>[\s\S]*?<\/style>/g, '');
   // datas dd/mm/aaaa saem da varredura: um mínimo de pontos nunca é escrito como data, e o texto da tela cita
   // as datas das decisões. O resto da linha continua sendo varrido normalmente.
-  const semDatas = tpl.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '<data>');
-  const achados = semDatas.split('\n').filter((l) => /(^|[^\w.,#-])(17|20|60)(?![\w%])/.test(l)).map((l) => l.trim());
+  // maxlength de campo de texto também sai: é tamanho de caixa, nunca um mínimo de pontos (como no teste da Administração)
+  const semDatas = tpl.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '<data>').replace(/maxlength="\d+"/g, 'maxlength');
+  // o 40 entra na varredura com a etapa 34 (gatilho da Band, 02/12/2026): nem ele pode ficar fixo na tela
+  const achados = semDatas.split('\n').filter((l) => /(^|[^\w.,#-])(17|20|40|60)(?![\w%])/.test(l)).map((l) => l.trim());
   assert.deepEqual(achados, ['let PAGE = 17;']); // tamanho inicial da página da tabela, não é ponto
   assert.match(tpl, /R\.gatilhoPontos\.RT/);
   assert.match(tpl, /R\.gatilhoPontos\.SV/);
+  assert.match(tpl, /R\.gatilhoPontos\.BAND/);
   // o motor tem um texto com 60 fixo (avisoOutubro) que o painel não mostra; se passar a mostrar, troque por R.gatilhoPontos
   assert.doesNotMatch(tpl, /avisoOutubro/);
 });
@@ -3087,7 +3091,7 @@ test('pontos da Band: o % de cada mês é o mesmo da linha TOTAL da tabela (uma 
   });
 });
 
-test('pontos da Band na tela: o detalhe por pilar é só do mês vigente e a frase "não vale premiação" aparece', () => {
+test('pontos da Band na tela: o detalhe por pilar é só do mês vigente; a frase "não vale premiação" saiu (etapa 34)', () => {
   const fs = require('fs'), path = require('path');
   const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '../../frontend/desafio-q4.html'), 'utf8');
@@ -3102,9 +3106,17 @@ test('pontos da Band na tela: o detalhe por pilar é só do mês vigente e a fra
     // os números e as faixas vêm do adaptador/motor: a tela não soma nem compara com limite nenhum
     assert.match(f, /pontosBand\(DADOS, blocos\.map\(b=>b\.chave\), CONFIG\)/, onde);
     assert.doesNotMatch(f, />=\s*(90|100|105)\b/, 'faixa escrita na tela: ' + onde);
-    // a advertência fica visível, sem depender do mouse
-    assert.match(f, /não vale premiação/, onde);
-    assert.match(f, /Estratégicos não tem pontos, gatilho nem prêmio no regulamento/, onde);
+    // etapa 34 (02/12/2026): os Estratégicos passaram a ter pontos, gatilho e premiação — a frase antiga saiu
+    assert.doesNotMatch(f, /não vale premiação/, onde);
+    assert.doesNotMatch(f, /Estratégicos não tem pontos, gatilho nem prêmio no regulamento/, onde);
+    // e o que passou a valer fica visível, sem depender do mouse: quem pontua, o que decide e o mínimo
+    assert.match(f, /Quem pontua é a <b>Band<\/b>/, onde);
+    assert.match(f, /<b>acumulado do trimestre<\/b>/, onde);
+    assert.match(f, /gerências não pontuam/, onde);
+    assert.match(f, /mínimo de <b>\$\{R\.gatilhoPontos\.BAND\} pontos<\/b>/, onde);
+    // o estado do acumulado é o do motor (texto + cor, nunca só cor): a tela não decide nem escreve o veredito
+    assert.match(f, /selo\(CLS_GT\[gt\.estado\], gt\.texto\)/, onde);
+    assert.doesNotMatch(f, /atingido'|ainda pode somar/, 'texto de status escrito na tela: ' + onde);
     assert.doesNotMatch(f, /title=/, 'a tela é feita para print: nada escondido no tooltip: ' + onde);
   }
   // o quadradinho do % da tabela usa a faixa do motor, nunca um segundo cálculo
@@ -3623,4 +3635,150 @@ test('36: a tela mostra a marca de provisório na Supervisão, no Ranking, no ro
   // nenhum texto de regra digitado na tela: o nome do selo e as frases vêm do motor e do adaptador
   assert.doesNotMatch(tpl, /pill no">Incompleto/);
   assert.doesNotMatch(tpl, /acumulado provisório: falta/);
+});
+
+// ── etapa 34: Estratégicos passam a ter pontos, gatilho e premiação (decisão da Karen, 02/12/2026) ──
+// Só a Band pontua, só o ACUMULADO do trimestre decide, e o mínimo vem da configuração. Fixtures sintéticas:
+// uma empresa com 5 pilares, dezembro como mês de referência. Nenhum número vem da API publicada.
+const ITENS_B5 = ['Sabores Tt', 'Refrigerantes Retornavel', 'Sucos', 'Powerade', 'Refrigerantes Single'];
+const PCT_DOS_PTS = { 5: 105, 3: 100, 2: 90, 0: 50 }; // % que cai em cada faixa do motor
+/** Empresa com os pilares de ITENS_B5 valendo exatamente os pontos pedidos (meta 1.000, Real no % da faixa). */
+const bandPts = (pontos) => Object.fromEntries(ITENS_B5.map((k, i) =>
+  [k, vBand(1000, pontos[i] === null ? 0 : PCT_DOS_PTS[pontos[i]] * 10, 0)]));
+/** Dezembro como mês de referência; `fechamento` = o mês vigente já encerrou (API no período de fechamento). */
+const dadosB5 = (dez, fechados = [], fechamento = false, faltando = []) => ({
+  meta: { origem: 'api', mes: 12, ano: 2026, rotulo: 'Dezembro/26', corte: '08/12/2026 15:21', refriCategoria: true,
+          fechamento,
+          acumulado: { meses: [10, 11, 12], usados: fechados.filter((f) => f.totais).map((f) => usadoBand(f.mes, f.final)),
+                       faltando, previa: [] } },
+  rotas: [], fechados,
+  totaisGerencia: [{ id: 'G1', gc: 'G1', nome: 'Gerência Um', v: dez }],
+  totalEmpresa: dez,
+});
+const MIN_B = M.REGRAS.gatilhoPontos.BAND;
+/** Acumulado da Band com out e nov fechados e dezembro corrente; devolve [pontos, estado]. */
+const bandQ4 = (ptsOut, ptsNov, ptsDez, fechamento = true) => {
+  const q = pontosBand(dadosB5(bandPts(ptsDez), [fechadoBand(10, bandPts(ptsOut)), fechadoBand(11, bandPts(ptsNov))],
+                               fechamento), ITENS_B5, CONFIG);
+  return [q.acumulado.pontos, q.gatilho.estado, q];
+};
+
+test('gatilho da Band: o acumulado EXATO no mínimo já conta como atingido, e um ponto abaixo não', () => {
+  // 25 + 15 + 0 = 40 (o mínimo de hoje): com o trimestre encerrado, atingido
+  const [p40, e40] = bandQ4([5, 5, 5, 5, 5], [5, 5, 5, 0, 0], [0, 0, 0, 0, 0]);
+  assert.equal(p40, MIN_B);
+  assert.equal(e40, 'atingido');
+  // 25 + 14 + 0 = 39, com todos os meses completos e o trimestre encerrado: o único caso de "não atingido"
+  const [p39, e39] = bandQ4([5, 5, 5, 5, 5], [5, 5, 2, 2, 0], [0, 0, 0, 0, 0]);
+  assert.equal(p39, MIN_B - 1);
+  assert.equal(e39, 'nao');
+});
+
+test('gatilho da Band: abaixo do mínimo com mês por somar é "incompleto"; acima do mínimo com mês faltando é "atingido"', () => {
+  // (a) 39 pontos e o mês vigente AINDA CORRENDO: o que falta só pode somar, então nunca se declara o "não"
+  const [p39, correndo] = bandQ4([5, 5, 5, 5, 5], [5, 5, 2, 2, 0], [0, 0, 0, 0, 0], false);
+  assert.deepEqual([p39, correndo], [MIN_B - 1, 'incompleto']);
+  // (b) 39 pontos com outubro ausente (mês fechado que a API não trouxe): também "incompleto"
+  const semOut = pontosBand(dadosB5(bandPts([5, 5, 2, 2, 0]), [fechadoBand(11, bandPts([5, 5, 5, 5, 5]))], true,
+                                    [{ mes: 10, motivo: 'outubro não está nos meses fechados da API' }]),
+                            ITENS_B5, CONFIG);
+  assert.deepEqual([semOut.acumulado.pontos, semOut.acumulado.incompleto, semOut.gatilho.estado],
+                   [MIN_B - 1, true, 'incompleto']);
+  // (c) 41 pontos COM mês faltando: atingido mesmo assim — o que falta só soma, nunca subtrai
+  const acima = pontosBand(dadosB5(bandPts([5, 5, 3, 3, 0]), [fechadoBand(10, bandPts([5, 5, 5, 5, 5]))], true,
+                                   [{ mes: 11, motivo: 'novembro não está nos meses fechados da API' }]),
+                           ITENS_B5, CONFIG);
+  assert.deepEqual([acima.acumulado.pontos, acima.acumulado.incompleto, acima.gatilho.estado],
+                   [MIN_B + 1, true, 'atingido']);
+});
+
+test('gatilho da Band: mês do trimestre que nem começou mantém o acumulado "incompleto" (nunca "não atingido")', () => {
+  // mês de referência = novembro: dezembro ainda vem, então zero pontos não é veredito
+  const q = pontosBand(dadosBand(empresaBand([[1000, 500, 0], [1000, 500, 0], [1000, 500, 0], [1000, 500, 0]])),
+                       ITENS_BAND, CONFIG);
+  assert.deepEqual([q.acumulado.pontos, q.gatilho.estado, q.gatilho.podeSomar], [0, 'incompleto', true]);
+});
+
+test('gatilho da Band: o mínimo trocado pelo ajustes.json muda o estado sem mexer em ponto nenhum', async () => {
+  const guardado = JSON.parse(JSON.stringify(M.REGRAS));
+  try {
+    const antes = bandQ4([5, 5, 5, 5, 5], [5, 5, 2, 2, 0], [0, 0, 0, 0, 0]); // 39 pontos, "não atingido"
+    assert.deepEqual([antes[0], antes[1], antes[2].gatilho.minimo], [MIN_B - 1, 'nao', MIN_B]);
+    const aj = await comAjustes(JSON.stringify({ regras: { gatilhoPontos: { SV: 60, RT: 17, BAND: MIN_B - 1 } } }),
+                                undefined, () => carregarAjustes(CONFIG));
+    aplicarAjustes(aj.ativo, JSON.parse(JSON.stringify(CONFIG)), M.REGRAS);
+    const depois = bandQ4([5, 5, 5, 5, 5], [5, 5, 2, 2, 0], [0, 0, 0, 0, 0]);
+    assert.equal(depois[1], 'atingido');
+    assert.equal(depois[2].gatilho.minimo, MIN_B - 1);
+    // nenhum ponto mudou: o ajuste move o gatilho, não a apuração
+    assert.equal(depois[0], antes[0]);
+    assert.deepEqual(depois[2].meses.map((m) => m.pontos), antes[2].meses.map((m) => m.pontos));
+    assert.equal(depois[2].acumulado.maximo, antes[2].acumulado.maximo);
+  } finally { Object.assign(M.REGRAS, guardado); }
+});
+
+test('gatilho da Band: ajustes.json sem a chave BAND (o publicado de hoje) mantém o padrão do motor, nunca o apaga', async () => {
+  const guardado = JSON.parse(JSON.stringify(M.REGRAS));
+  try {
+    const aj = await comAjustes(JSON.stringify({ regras: { gatilhoPontos: { SV: 60, RT: 20 } } }),
+                                undefined, () => carregarAjustes(CONFIG));
+    assert.equal(aj.ativo.regras.gatilhoPontos.BAND, A.MotorPadrao.gatilhoPontos.BAND);
+    aplicarAjustes(aj.ativo, JSON.parse(JSON.stringify(CONFIG)), M.REGRAS);
+    assert.equal(M.REGRAS.gatilhoPontos.BAND, A.MotorPadrao.gatilhoPontos.BAND);
+    assert.equal(M.REGRAS.gatilhoPontos.RT, 20); // o que o arquivo traz continua valendo
+    // e o gatilho segue decidindo pelo padrão, sem virar NaN nem "atingido" com zero
+    assert.equal(M.gatilhoBand({ pontos: 0, podeSomar: false }).estado, 'nao');
+  } finally { Object.assign(M.REGRAS, guardado); }
+});
+
+test('gatilho da Band: BAND inválida no ajustes.json vira aviso e vale o padrão (nunca em silêncio)', () => {
+  const avisos = [];
+  const aj = normalizarAjustes({ regras: { gatilhoPontos: { SV: 60, RT: 17, BAND: 'quarenta' } } }, avisos);
+  assert.equal(aj.regras.gatilhoPontos.BAND, A.MotorPadrao.gatilhoPontos.BAND);
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /mínimo da Band/);
+  // SV ou RT faltando continua derrubando o item inteiro, como antes
+  const av2 = [];
+  assert.equal(normalizarAjustes({ regras: { gatilhoPontos: { BAND: 30 } } }, av2), null);
+  assert.match(av2[0], /precisa de SV e RT/);
+});
+
+test('etapa 34: as gerências continuam sem pontos, sem status e sem posição (só a Band pontua)', () => {
+  const d = dadosB5(bandPts([5, 5, 5, 5, 5]), [fechadoBand(10, bandPts([5, 5, 5, 5, 5]))], true);
+  const est = montarEstrat(d, ITENS_B5, CONFIG);
+  // a tabela por gerência é só volume: nenhuma chave de pontuação na linha
+  for (const l of est.linhas.concat([est.total]))
+    for (const k of ['pontos', 'status', 'posicao', 'gatilho', 'elegivel'])
+      assert.ok(!(k in l), `${l.gc} não pode ter ${k}`);
+  // e o quadro da Band não tem nada por gerência: meses, pilares e acumulado só da empresa
+  const q = pontosBand(d, ITENS_B5, CONFIG);
+  assert.ok(!('gerencias' in q) && !('linhas' in q));
+  assert.deepEqual(Object.keys(q.gatilho).sort(),
+                   ['atingido', 'estado', 'faltam', 'minimo', 'podeSomar', 'texto', 'valor']);
+  for (const m of q.meses) assert.ok(!('gc' in m) && !('gerencia' in m));
+});
+
+test('etapa 34: o mínimo da Band é um item como os de SV e RT (Administração não o perde ao publicar)', () => {
+  const pad = A.MotorPadrao;
+  // item a item: a chave tem rótulo próprio e aparece na lista "Alterações para publicar"
+  assert.equal(A.rotuloItem('regras:gatilhoPontos.BAND'), 'Mínimo da Band (pontos no trimestre)');
+  const dif = A.diferencasAjustes(null, normalizarAjustes({ regras: { gatilhoPontos: { SV: 60, RT: 17, BAND: 30 } } }), pad);
+  assert.deepEqual(dif.map((d) => [d.chave, d.textoPublicado, d.textoNovo]),
+                   [['regras:gatilhoPontos.BAND', String(pad.gatilhoPontos.BAND), '30']]);
+  // ajustes -> itens -> ajustes: o valor da Band sobrevive à ida e à volta
+  const aj = normalizarAjustes({ regras: { gatilhoPontos: { SV: 60, RT: 20, BAND: 35 } } });
+  const itens = A.itensDosAjustes(aj);
+  assert.equal(itens['regras:gatilhoPontos.BAND'], 35);
+  assert.deepEqual(A.objetoDosItens(itens, pad).regras.gatilhoPontos, { SV: 60, RT: 20, BAND: 35 });
+  // mexer só no mínimo da Rota completa os outros dois com o padrão: a Band não vira undefined
+  assert.deepEqual(A.objetoDosItens({ 'regras:gatilhoPontos.RT': 20 }, pad).regras.gatilhoPontos,
+                   { SV: pad.gatilhoPontos.SV, RT: 20, BAND: pad.gatilhoPontos.BAND });
+  // o formulário da Administração tem o campo, ligado à mesma chave (sem o campo, publicar apagaria o ajuste)
+  const fs = require('fs'), path = require('path');
+  for (const arq of ['../src/app.tpl.html', '../../frontend/desafio-q4.html']) {
+    const txt = fs.readFileSync(path.join(__dirname, arq), 'utf8');
+    assert.match(txt, /id="adm-gband"|'adm-gband'/, arq);
+    assert.match(txt, /'adm-gband':'regras:gatilhoPontos\.BAND'/, arq);
+    assert.match(txt, /BAND:n\('adm-gband'\)/, arq);
+  }
 });

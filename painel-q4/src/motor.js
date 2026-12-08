@@ -32,7 +32,11 @@
     gatilhoVolumePct: 95,
     // SV: trimestre acumulado; RT: mês (zera todo mês). Mínimo do Consultor = 17 desde 29/10/2026
     // (decisão da gerência de planejamento e da IM; documento de regras v3.6, seções 3, 6, 7 e 8; antes eram 20).
-    gatilhoPontos: { SV: 60, RT: 17 },
+    // BAND: Estratégicos, no ACUMULADO do trimestre (decisão da Karen, 02/12/2026; documento de regras v4.9,
+    // seções 1 e 8). Os Estratégicos passaram a ter pontos, gatilho e premiação, e quem pontua é SÓ a Band: as
+    // gerências continuam só com volume. Os pontos de cada mês seguem aparecendo, mas quem decide é a soma do
+    // trimestre, sobre os mesmos 5 pilares da aba (com Missões Guiadas).
+    gatilhoPontos: { SV: 60, RT: 17, BAND: 40 },
     bonusConfronto: 5,
     premiadas: { SV: { Mista: 12, Segmentada: 2 }, RT: { Mista: 40, Segmentada: 10 } },
     cargos: ['SV', 'RT'],
@@ -44,6 +48,12 @@
     // que a pessoa não fez; 'Incompleto' diz que falta dado nosso. Quem já bate o gatilho não vira incompleto:
     // nenhum ponto que falta desfaz o que ele já atingiu.
     status: { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!', incompleto: 'Incompleto' },
+    // Estratégicos (02/12/2026): os três estados do ACUMULADO da Band, sempre com TEXTO (nunca só cor).
+    // 'incompleto' não é um "não": o que ainda falta (mês fechado ausente, pilar sem meta, Missões sem dados, mês
+    // do trimestre que nem começou ou o mês vigente ainda correndo) só pode SOMAR. 'nao' é o único veredito, e só
+    // quando não há mais nada a somar. A assimetria é de propósito: acumulado que JÁ bate o mínimo é 'atingido'
+    // mesmo com mês faltando, porque o que falta nunca subtrai.
+    statusBand: { atingido: 'gatilho atingido', incompleto: 'ainda pode somar', nao: 'gatilho não atingido' },
     // Itens ainda pendentes de confirmação do Back Office (aparecem no painel)
     notasPendentes: [
       'Prazo de registro dos confrontos em cada mês: todos os confrontos registrados estão sendo considerados.',
@@ -124,6 +134,29 @@
     base.pctTexto = fmtPct(base.pct);
     base.pontos = faixaPontos(total, meta);
     return base;
+  }
+
+  /*
+   * ───────────── Gatilho dos Estratégicos (decisão da Karen, 02/12/2026) ─────────────
+   * Os Estratégicos passaram a ter pontos, gatilho e premiação — e quem pontua é SÓ a Band, no ACUMULADO do
+   * trimestre, sobre os mesmos 5 pilares que a aba já mostra (Missões Guiadas entre eles). As gerências
+   * continuam sem pontos, sem status e sem posição: nada aqui recebe gerência.
+   * Função pura: recebe o acumulado já somado pelo adaptador (`pontosBand`) e devolve o estado. Nenhum número
+   * escrito aqui — o mínimo é `REGRAS.gatilhoPontos.BAND` e os textos são `REGRAS.statusBand`.
+   *   acumulado.pontos    pontos somados dos meses apurados (null/ausente conta 0)
+   *   acumulado.podeSomar ainda há ponto por vir: mês fechado ausente, pilar sem meta ou sem dados, mês do
+   *                       trimestre que nem começou, ou o mês vigente ainda correndo.
+   * Os três estados, nesta ordem: já bateu -> 'atingido' (mesmo faltando mês: o que falta não subtrai); não
+   * bateu e ainda pode somar -> 'incompleto'; não bateu e não há mais nada a somar -> 'nao'.
+   */
+  function gatilhoBand(acumulado) {
+    const minimo = REGRAS.gatilhoPontos.BAND;
+    const valor = num(acumulado && acumulado.pontos) || 0;
+    const podeSomar = !!(acumulado && acumulado.podeSomar);
+    const atingido = valor >= minimo;
+    const estado = atingido ? 'atingido' : podeSomar ? 'incompleto' : 'nao';
+    return { minimo, valor, atingido, podeSomar, estado, texto: REGRAS.statusBand[estado],
+             faltam: atingido ? 0 : minimo - valor };
   }
 
   // ───────────────────────── confrontos ─────────────────────────
@@ -484,6 +517,6 @@
     return falhas;
   }
 
-  return { REGRAS, RECUSA_TROCA, calcular, calcPilar, faixaPontos, apurarConfrontos, trocarApuracaoDoMes,
+  return { REGRAS, RECUSA_TROCA, calcular, calcPilar, faixaPontos, gatilhoBand, apurarConfrontos, trocarApuracaoDoMes,
            trocasDoSV, conferir, truncar1, fmtPct, fmtVolume };
 });

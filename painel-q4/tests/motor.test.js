@@ -825,3 +825,66 @@ test('36: mês fora do trimestre apurado é ignorado no campo novo (nada é inve
   assert.deepEqual(res.mesesPilarIncompleto, []);       // mesRef é 11: dezembro não está apurado
   assert.deepEqual(res.pessoas.find((p) => p.id === 'SV1').acumuladoProvisorio, []);
 });
+
+// ── etapa 34: gatilho dos Estratégicos (decisão da Karen, 02/12/2026) ──────────────────────
+// Só a Band pontua, e só o ACUMULADO do trimestre decide. Nenhum número escrito aqui: o mínimo é
+// REGRAS.gatilhoPontos.BAND e os textos são REGRAS.statusBand.
+const MIN_BAND = M.REGRAS.gatilhoPontos.BAND;
+const estadoBand = (pontos, podeSomar) => M.gatilhoBand({ pontos, podeSomar }).estado;
+
+test('gatilho da Band: o mínimo é configuração (REGRAS.gatilhoPontos.BAND), e o acumulado EXATO nele já bate', () => {
+  assert.equal(typeof MIN_BAND, 'number');
+  assert.equal(M.gatilhoBand({ pontos: MIN_BAND, podeSomar: false }).atingido, true);
+  assert.equal(M.gatilhoBand({ pontos: MIN_BAND, podeSomar: false }).faltam, 0);
+  assert.equal(M.gatilhoBand({ pontos: MIN_BAND - 1, podeSomar: false }).atingido, false);
+  assert.equal(M.gatilhoBand({ pontos: MIN_BAND - 1, podeSomar: false }).faltam, 1);
+  // o mínimo devolvido é sempre o da configuração: a tela nunca precisa escrever o número
+  assert.equal(M.gatilhoBand({ pontos: 0, podeSomar: true }).minimo, MIN_BAND);
+});
+
+test('gatilho da Band: os três estados, com a assimetria do que falta (só pode somar, nunca subtrair)', () => {
+  // no mínimo, com tudo fechado: atingido
+  assert.equal(estadoBand(MIN_BAND, false), 'atingido');
+  // um ponto abaixo e nada mais a somar: é o único veredito possível
+  assert.equal(estadoBand(MIN_BAND - 1, false), 'nao');
+  // um ponto abaixo, mas ainda há mês ou pilar por vir: nunca se declara que a Band perdeu o gatilho
+  assert.equal(estadoBand(MIN_BAND - 1, true), 'incompleto');
+  // ACIMA do mínimo com mês faltando continua atingido: o que falta não desfaz o que já foi atingido
+  assert.equal(estadoBand(MIN_BAND + 1, true), 'atingido');
+  assert.equal(estadoBand(MIN_BAND, true), 'atingido');
+  // zero no começo do trimestre não é "não atingido"
+  assert.equal(estadoBand(0, true), 'incompleto');
+  assert.equal(estadoBand(0, false), 'nao');
+});
+
+test('gatilho da Band: o texto de cada estado vem de REGRAS.statusBand, e o acumulado ausente conta 0', () => {
+  for (const e of ['atingido', 'incompleto', 'nao']) assert.equal(typeof M.REGRAS.statusBand[e], 'string');
+  assert.equal(M.gatilhoBand({ pontos: MIN_BAND, podeSomar: false }).texto, M.REGRAS.statusBand.atingido);
+  assert.equal(M.gatilhoBand({ pontos: 0, podeSomar: true }).texto, M.REGRAS.statusBand.incompleto);
+  assert.equal(M.gatilhoBand({ pontos: 0, podeSomar: false }).texto, M.REGRAS.statusBand.nao);
+  // sem acumulado nenhum (nada apurado) o valor é 0 e nada quebra: não vira NaN nem "atingido"
+  for (const vazio of [undefined, null, {}, { pontos: null }]) {
+    assert.equal(M.gatilhoBand(vazio).valor, 0, JSON.stringify(vazio));
+    assert.equal(M.gatilhoBand(vazio).atingido, false, JSON.stringify(vazio));
+  }
+});
+
+test('gatilho da Band: trocar o mínimo pela configuração muda o estado sem mexer em ponto nenhum', () => {
+  const guardado = M.REGRAS.gatilhoPontos.BAND;
+  try {
+    const antes = M.gatilhoBand({ pontos: guardado - 1, podeSomar: false });
+    M.REGRAS.gatilhoPontos.BAND = guardado - 1;                 // caminho do ajustes.json
+    const depois = M.gatilhoBand({ pontos: guardado - 1, podeSomar: false });
+    assert.equal(antes.estado, 'nao');
+    assert.equal(depois.estado, 'atingido');
+    assert.equal(antes.valor, depois.valor);                    // o ponto apurado é o mesmo
+    assert.equal(depois.minimo, guardado - 1);
+  } finally { M.REGRAS.gatilhoPontos.BAND = guardado; }
+});
+
+test('gatilho da Band: SV e Consultor não mudam, e a Band não vira cargo do ranking', () => {
+  assert.equal(M.REGRAS.gatilhoPontos.SV, 60);
+  assert.equal(M.REGRAS.gatilhoPontos.RT, 17);
+  assert.deepEqual(M.REGRAS.cargos, ['SV', 'RT']);              // gerência e Band ficam fora do ranking de pessoas
+  assert.ok(!M.REGRAS.premiadas.BAND);                          // sem posições premiadas: não há ranking da Band
+});

@@ -1232,8 +1232,10 @@ function renderEstrat(){
 /* Quadro de pontos da Band (etapa 30, pedido da Karen de 23/11/2026): as faixas do incentivo aplicadas ao % de cada
    pilar da linha TOTAL desta aba. Os números, o % truncado, os pontos, o máximo e o selo de cada mês vêm todos de
    `pontosBand` (adaptador) + `motor.calcPilar`: aqui não se calcula nem se soma nada, e nenhuma faixa é escrita.
-   É leitura do volume da Band, não pontuação de pessoa — a tela diz isso, porque Estratégicos não tem pontos,
-   gatilho nem premiação no regulamento (documento de regras, seção 1).
+   Desde 02/12/2026 (decisão da Karen; documento de regras v4.9) os Estratégicos TÊM pontos, gatilho e premiação, e
+   quem pontua é só a Band: a tabela por gerência abaixo continua sendo volume, sem pontos e sem status. O estado do
+   acumulado (atingido / ainda pode somar / não atingido) vem de `motor.gatilhoBand`, e o mínimo, de
+   `R.gatilhoPontos.BAND`: nenhum número de regra é escrito aqui.
    O detalhe por pilar mostra SÓ o mês vigente; os meses fechados aparecem apenas como o número da caixa. */
 function renderPontosBand(blocos){
   const q = pontosBand(DADOS, blocos.map(b=>b.chave), CONFIG);
@@ -1248,10 +1250,12 @@ function renderPontosBand(blocos){
     return `<div class="etpcx"><small>${esc(m.rotulo)}</small>${valor(m.pontos, m.maximo, '–')}`
       + sl + (m.pontos!==null && m.incompleto ? selo('nd','incompleto') : '') + `</div>`;
   };
-  const ac = q.acumulado;
-  const caixaAc = `<div class="etpcx ac"><small>Acumulado</small>`
+  const ac = q.acumulado, gt = q.gatilho;
+  // texto e cor (nunca só cor); o texto é o do motor e o mínimo vem da configuração
+  const CLS_GT = { atingido:'of', incompleto:'pc', nao:'nd' };
+  const caixaAc = `<div class="etpcx ac"><small>Acumulado · mínimo ${R.gatilhoPontos.BAND}</small>`
     + `<div class="vl"><b>${ac.pontos}</b><span>de ${ac.maximo}</span></div>`
-    + (ac.incompleto ? selo('nd','incompleto') : selo('of','completo')) + `</div>`;
+    + selo(CLS_GT[gt.estado], gt.texto) + `</div>`;
   const porPilar = !vig ? '' : blocos.map((b,i)=>{
     const p = vig.pilares[i];
     return `<div><span class="etpsw ${b.g}"></span><span class="nm">${esc(b.rot)}</span>`
@@ -1259,8 +1263,9 @@ function renderPontosBand(blocos){
       + `<span class="pt${p.pontos===null?' dash':''}">${p.pontos===null?'–':p.pontos} pts</span></div>`;
   }).join('');
   $('etpts').innerHTML = `<div class="etpts-cab"><b>PONTUAÇÃO DA BAND</b>`
-    + `<i>as faixas do incentivo no % de volume da empresa, por pilar. É leitura de desempenho: <b>não vale premiação</b>`
-    + ` — Estratégicos não tem pontos, gatilho nem prêmio no regulamento.</i></div>`
+    + `<i>as faixas do incentivo no % de volume da empresa, por pilar. Quem pontua é a <b>Band</b>, e o que decide é o`
+    + ` <b>acumulado do trimestre</b>: mínimo de <b>${R.gatilhoPontos.BAND} pontos</b>. As <b>gerências não pontuam</b>`
+    + ` — a tabela abaixo é só volume, sem pontos e sem status.</i></div>`
     + `<div class="etpts-cxs">${q.meses.map(caixaMes).join('')}${caixaAc}</div>`
     + `<div class="etpdet"><small>Por pilar · ${vig?esc(vig.rotulo):'—'} (mês vigente)</small>`
     + `<div class="etppl">${porPilar}</div></div>`;
@@ -1959,7 +1964,8 @@ function regrasTopicoHtml(num, campo){
       <span class="pv" data-pv="regras:faixas"></span></div>
     <div class="admbox"><h4>Gatilhos</h4>
       ${campo('Refrigerantes mínimo (%)','adm-gv',R.gatilhoVolumePct)}${campo('Mínimo do SV (pontos no trimestre)','adm-gsv',R.gatilhoPontos.SV)}
-      ${campo('Mínimo da Rota (pontos no mês)','adm-grt',R.gatilhoPontos.RT)}</div>
+      ${campo('Mínimo da Rota (pontos no mês)','adm-grt',R.gatilhoPontos.RT)}
+      ${campo('Mínimo da Band (pontos no trimestre)','adm-gband',R.gatilhoPontos.BAND)}</div>
     <div class="admbox"><h4>Confronto e premiação</h4>
       ${campo('Bônus do confronto (pontos)','adm-bc',R.bonusConfronto)}
       <h4>Posições premiadas</h4>
@@ -2046,6 +2052,7 @@ function adminHtml(){
 }
 // campo do formulário -> chave do ajuste (adapter.js: itensDosAjustes), para marcar o que difere do publicado
 const CAMPO_CHAVE = { 'adm-gv':'regras:gatilhoVolumePct', 'adm-bc':'regras:bonusConfronto', 'adm-grt':'regras:gatilhoPontos.RT', 'adm-gsv':'regras:gatilhoPontos.SV',
+  'adm-gband':'regras:gatilhoPontos.BAND',
   'adm-p-rt-m':'regras:premiadas.RT.Mista', 'adm-p-rt-s':'regras:premiadas.RT.Segmentada', 'adm-p-sv-m':'regras:premiadas.SV.Mista', 'adm-p-sv-s':'regras:premiadas.SV.Segmentada' };
 const CAMPOS_DA_CHAVE = (chave)=> chave==='regras:faixas' ? [0,1,2].flatMap(i=>['adm-f'+i+'-min','adm-f'+i+'-pts'])
   : chave.startsWith('pilares:') ? [0,1].map(i=>'adm-cor-'+chave.slice(8)+'-'+i) : Object.keys(CAMPO_CHAVE).filter(id=>CAMPO_CHAVE[id]===chave);
@@ -2079,15 +2086,15 @@ const agoraAj = ()=>{ const d = new Date(), z = (x)=>String(x).padStart(2,'0');
 function lerAjustes(){
   const n = (id)=>{ const v = Number(String($(id).value).replace(',','.')); return Number.isFinite(v) && v>=0 ? v : NaN; };
   const faixas = [0,1,2].map(i=>({ min:n('adm-f'+i+'-min'), pontos:n('adm-f'+i+'-pts') }));
-  const ids = ['adm-gv','adm-bc','adm-grt','adm-gsv','adm-p-rt-m','adm-p-rt-s','adm-p-sv-m','adm-p-sv-s'];
+  const ids = ['adm-gv','adm-bc','adm-grt','adm-gsv','adm-gband','adm-p-rt-m','adm-p-rt-s','adm-p-sv-m','adm-p-sv-s'];
   if (faixas.some(x=>Number.isNaN(x.min)||Number.isNaN(x.pontos)) || ids.some(id=>Number.isNaN(n(id)))) return 'Confira os números: só valores de 0 para cima.';
   if (!(faixas[0].min > faixas[1].min && faixas[1].min > faixas[2].min)) return 'As faixas precisam subir: cada faixa começa num % maior que a de baixo.';
   const P = PADRAO.regras, igual = (a,b)=>JSON.stringify(a)===JSON.stringify(b), regras = {};
   if (!igual(faixas, P.faixas.slice(0,3))) regras.faixas = faixas;
   if (n('adm-gv') !== P.gatilhoVolumePct) regras.gatilhoVolumePct = n('adm-gv');
   if (n('adm-bc') !== P.bonusConfronto) regras.bonusConfronto = n('adm-bc');
-  const gp = { SV:n('adm-gsv'), RT:n('adm-grt') };
-  if (!igual(gp, { SV:P.gatilhoPontos.SV, RT:P.gatilhoPontos.RT })) regras.gatilhoPontos = gp;
+  const gp = { SV:n('adm-gsv'), RT:n('adm-grt'), BAND:n('adm-gband') };
+  if (!igual(gp, { SV:P.gatilhoPontos.SV, RT:P.gatilhoPontos.RT, BAND:P.gatilhoPontos.BAND })) regras.gatilhoPontos = gp;
   const pr = { SV:{ Mista:n('adm-p-sv-m'), Segmentada:n('adm-p-sv-s') }, RT:{ Mista:n('adm-p-rt-m'), Segmentada:n('adm-p-rt-s') } };
   if (!igual(pr, { SV:{ Mista:P.premiadas.SV.Mista, Segmentada:P.premiadas.SV.Segmentada }, RT:{ Mista:P.premiadas.RT.Mista, Segmentada:P.premiadas.RT.Segmentada } })) regras.premiadas = pr;
   const pilares = {};
