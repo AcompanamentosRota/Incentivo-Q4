@@ -956,8 +956,14 @@ function normalizarAjustes(aj, avisos) {
   else if (r.gatilhoVolumePct !== undefined) av(`gatilho de Refrigerantes ${JSON.stringify(r.gatilhoVolumePct)} não é número de 0 para cima: ignorado, vale o padrão`);
   if (ok(r.bonusConfronto)) regras.bonusConfronto = r.bonusConfronto;
   else if (r.bonusConfronto !== undefined) av(`bônus do confronto ${JSON.stringify(r.bonusConfronto)} não é número de 0 para cima: ignorado, vale o padrão`);
-  if (r.gatilhoPontos && ok(r.gatilhoPontos.SV) && ok(r.gatilhoPontos.RT)) regras.gatilhoPontos = { SV: r.gatilhoPontos.SV, RT: r.gatilhoPontos.RT };
-  else if (r.gatilhoPontos !== undefined) av(`mínimo de pontos ${JSON.stringify(r.gatilhoPontos)}: precisa de SV e RT (números de 0 para cima): ignorado, vale o padrão`);
+  // BAND (02/12/2026) é OPCIONAL: o ajustes.json publicado hoje só tem SV e RT, e `aplicarAjustes` troca o objeto
+  // inteiro — sem este preenchimento o mínimo da Band sumiria em silêncio, que é o problema de 29/10/2026.
+  if (r.gatilhoPontos && ok(r.gatilhoPontos.SV) && ok(r.gatilhoPontos.RT)) {
+    const band = ok(r.gatilhoPontos.BAND) ? r.gatilhoPontos.BAND : MotorPadrao.gatilhoPontos.BAND;
+    if (r.gatilhoPontos.BAND !== undefined && !ok(r.gatilhoPontos.BAND))
+      av(`mínimo da Band ${JSON.stringify(r.gatilhoPontos.BAND)} não é número de 0 para cima: ignorado, vale o padrão`);
+    regras.gatilhoPontos = { SV: r.gatilhoPontos.SV, RT: r.gatilhoPontos.RT, BAND: band };
+  } else if (r.gatilhoPontos !== undefined) av(`mínimo de pontos ${JSON.stringify(r.gatilhoPontos)}: precisa de SV e RT (números de 0 para cima): ignorado, vale o padrão`);
   const pr = r.premiadas;
   if (pr && ['SV', 'RT'].every((c) => pr[c] && ok(pr[c].Mista) && ok(pr[c].Segmentada)))
     regras.premiadas = { SV: { Mista: pr.SV.Mista, Segmentada: pr.SV.Segmentada }, RT: { Mista: pr.RT.Mista, Segmentada: pr.RT.Segmentada } };
@@ -1026,11 +1032,13 @@ function aplicarCoringas(aj, cfg, mes) {
  */
 const MotorPadrao = JSON.parse(JSON.stringify(MotorRegras())); // REGRAS do motor antes de qualquer ajuste
 const CHAVES_REGRAS = ['faixas', 'gatilhoVolumePct', 'bonusConfronto', 'gatilhoPontos.RT', 'gatilhoPontos.SV',
-  'premiadas.RT.Mista', 'premiadas.RT.Segmentada', 'premiadas.SV.Mista', 'premiadas.SV.Segmentada'].map((k) => 'regras:' + k);
+  'gatilhoPontos.BAND', 'premiadas.RT.Mista', 'premiadas.RT.Segmentada', 'premiadas.SV.Mista',
+  'premiadas.SV.Segmentada'].map((k) => 'regras:' + k);
 const ORDEM_TIPOS = ['regras', 'pilares', 'missoes', 'canaisSV', 'canais', 'agrupadores', 'confrontos', 'trocas', 'flash'];
 const ROTULOS_REGRAS = {
   faixas: 'Faixas de pontos', gatilhoVolumePct: 'Gatilho de Refrigerantes (%)', bonusConfronto: 'Bônus do confronto (pontos)',
   'gatilhoPontos.RT': 'Mínimo da Rota (pontos no mês)', 'gatilhoPontos.SV': 'Mínimo do SV (pontos no trimestre)',
+  'gatilhoPontos.BAND': 'Mínimo da Band (pontos no trimestre)',
   'premiadas.RT.Mista': 'Posições premiadas · Rota · Mista', 'premiadas.RT.Segmentada': 'Posições premiadas · Rota · Segmentada',
   'premiadas.SV.Mista': 'Posições premiadas · SV · Mista', 'premiadas.SV.Segmentada': 'Posições premiadas · SV · Segmentada',
 };
@@ -1048,7 +1056,7 @@ function itensDosAjustes(aj) {
   const r = aj.regras || {};
   if (r.faixas) out['regras:faixas'] = r.faixas.map((f) => ({ min: f.min, pontos: f.pontos }));
   for (const k of ['gatilhoVolumePct', 'bonusConfronto']) if (r[k] !== undefined) out['regras:' + k] = r[k];
-  if (r.gatilhoPontos) for (const c of ['RT', 'SV']) out['regras:gatilhoPontos.' + c] = r.gatilhoPontos[c];
+  if (r.gatilhoPontos) for (const c of ['RT', 'SV', 'BAND']) out['regras:gatilhoPontos.' + c] = r.gatilhoPontos[c];
   if (r.premiadas) for (const c of ['RT', 'SV']) for (const n of ['Mista', 'Segmentada']) out[`regras:premiadas.${c}.${n}`] = r.premiadas[c][n];
   for (const [canal, p] of Object.entries(aj.pilares || {})) out['pilares:' + canal] = p.slice();
   for (const [sv, c] of Object.entries(aj.canaisSV || {})) out['canaisSV:' + sv] = c;
@@ -1079,7 +1087,8 @@ function objetoDosItens(itens, padrao) {
   }
   const de = (id) => (id in r ? r[id] : regraPadrao(id, padrao));
   for (const k of ['faixas', 'gatilhoVolumePct', 'bonusConfronto']) if (k in r) aj.regras[k] = r[k];
-  if (['RT', 'SV'].some((c) => 'gatilhoPontos.' + c in r)) aj.regras.gatilhoPontos = { SV: de('gatilhoPontos.SV'), RT: de('gatilhoPontos.RT') };
+  if (['RT', 'SV', 'BAND'].some((c) => 'gatilhoPontos.' + c in r))
+    aj.regras.gatilhoPontos = { SV: de('gatilhoPontos.SV'), RT: de('gatilhoPontos.RT'), BAND: de('gatilhoPontos.BAND') };
   if (Object.keys(r).some((k) => k.startsWith('premiadas.')))
     aj.regras.premiadas = Object.fromEntries(['SV', 'RT'].map((c) => [c, { Mista: de(`premiadas.${c}.Mista`), Segmentada: de(`premiadas.${c}.Segmentada`) }]));
   return aj;
@@ -1830,8 +1839,10 @@ function montarEstrat(dados, itens, cfg) {
  * ─────────────── Quadro de pontos da Band (aba Estratégicos, pedido da Karen de 23/11/2026) ───────────────
  * As faixas do incentivo aplicadas ao % de cada pilar da linha TOTAL da aba Estratégicos — a empresa inteira, com
  * todas as rotas que tiveram Real, exatamente os números que a tabela mostra.
- * É LEITURA DE VOLUME DA BAND, não pontuação de pessoa: os Estratégicos não têm pontos, gatilho nem premiação no
- * regulamento (documento de regras v4.0, seção 1), e a tela diz isso em texto.
+ * Desde 02/12/2026 (decisão da Karen; documento de regras v4.9, seções 1 e 8) os Estratégicos TÊM pontos, gatilho e
+ * premiação, e quem pontua é SÓ a Band: as gerências continuam com volume, sem pontos, sem status e sem posição.
+ * O que decide é o ACUMULADO do trimestre contra `REGRAS.gatilhoPontos.BAND`; os pontos de cada mês continuam
+ * aparecendo porque é assim que se lê o acumulado. A frase "não vale premiação" saiu da tela nesta etapa.
  * Nada é calculado aqui: o %, o % truncado e os pontos de cada pilar saem de `motor.calcPilar` — a mesma função que
  * pontua qualquer pilar do painel — e o máximo por pilar sai de `motor.REGRAS.faixas`. Nenhuma faixa nova, nenhuma
  * tabela de faixas copiada.
@@ -1891,11 +1902,19 @@ function pontosBand(dados, itens, cfg) {
     };
   });
   const comPontos = meses.filter((m) => m.pontos !== null);
+  const pontos = comPontos.reduce((s, m) => s + m.pontos, 0);
+  // O acumulado AINDA PODE SOMAR quando (i) falta mês ou pilar (mês fechado ausente, pilar sem meta, Missões sem
+  // dados), (ii) um mês do trimestre nem começou, ou (iii) o mês vigente ainda está correndo — a API só o encerra
+  // no período de fechamento. Declarar "não atingido" com mês pela frente diria que a Band perdeu o gatilho antes
+  // do fim do trimestre. Quem transforma isso em estado é o motor: aqui só se entrega o acumulado somado.
+  const podeSomar = meses.some((m) => m.incompleto) || MESES_Q4.some((m) => m > mesRef) || !dados.meta.fechamento;
   return {
     itens: itens.slice(), maxPilar, maximo, meses,
-    acumulado: { pontos: comPontos.reduce((s, m) => s + m.pontos, 0),
+    acumulado: { pontos,
                  maximo: meses.reduce((s, m) => s + m.maximo, 0),
                  incompleto: meses.some((m) => m.incompleto) },
+    // gatilho da Band (02/12/2026): só o acumulado do trimestre decide, e quem decide é `motor.gatilhoBand`
+    gatilho: M.gatilhoBand({ pontos, podeSomar }),
   };
 }
 

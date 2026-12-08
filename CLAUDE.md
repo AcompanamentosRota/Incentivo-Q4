@@ -127,14 +127,14 @@ Hoje a API tem 16 gerências e 247 rotas; 201 delas têm canal na base embutida 
 incentivo (Rota, Supervisão, Ranking, Detalhe, Confrontos). A aba Estratégicos é a exceção: ela mostra a
 gerência inteira, somando os totais da API (`gerencias/{GC}.json` e `resumo.json`), que incluem todas as
 rotas com Real.
-Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no % da linha TOTAL; leitura de volume,
-não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Guiadas** por gerência e no Total Band
+Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no % da linha TOTAL) que, desde
+02/12/2026, **vale premiação: pontos, gatilho de 40 acumulados e prêmio, só para a Band** — seção 5) e, desde 30/11/2026, o pilar **Missões Guiadas** por gerência e no Total Band
 (`missoesEstrat`, somado das rotas: a API não publica o pilar nos totais — seção 5).
 
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 242 testes (58 do motor, 184 do adaptador); precisa de Node 18+
+# testes do painel — 255 testes (63 do motor, 192 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
@@ -205,7 +205,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.8, 08/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.9, 08/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -264,9 +264,13 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   gerência de planejamento e da IM em 29/10/2026, no documento de regras desde a v3.6. O 17 é o **padrão do motor**
   (`REGRAS.gatilhoPontos: { SV: 60, RT: 17 }`, desde 05/11/2026): a regra em vigor não depende mais do
   `ajustes.json`, que antes era o único lugar com o 17 — arquivo ilegível fazia o painel voltar a 20 em silêncio.
-  O `ajustes.json` publicado ainda traz `gatilhoPontos.RT: 17`, agora redundante, e serve para mudanças futuras.
+  **O mínimo do Consultor em vigor é 20** (confirmado pela Karen em 08/12/2026): o `ajustes.json` publicado traz
+  `gatilhoPontos.RT: 20` desde 24/11/2026 (commit "Ajuste de pontuação Min 20") e é ele que vale no painel. O 17
+  continua sendo o **padrão do motor**, a rede de segurança para quando o arquivo falta ou está ilegível — por isso
+  os dois números aparecem no código. ⚠️ O documento de regras (seção 3) ainda descreve o mínimo como **17**: a
+  correção da fonte de verdade precisa da confirmação de quem decidiu o 20, e **não** foi feita nesta etapa.
   O valor vem de `REGRAS.gatilhoPontos` + ajustes: nunca fixo em lógica ou
-  texto (na tela, `R.gatilhoPontos`; um teste varre o template atrás de 17, 20 e 60 fixos).
+  texto (na tela, `R.gatilhoPontos`; um teste varre o template atrás de 17, 20, 40 e 60 fixos).
 - **Pilar sem fonte num mês FECHADO não zera o mês (04/12/2026, informada pela IM; documento de regras v4.6,
   seções 4 e 8):** o pilar fica "sem dados" (não pontua, não vira zero, não assume 100%), o **mês continua somando os
   pilares de volume que tem** e o teto dele cai, e o **acumulado do trimestre do SV fica provisório**, com o mês
@@ -343,18 +347,37 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   regravação do `fechado/202610.json` entra sozinha na rodada seguinte ao merge; **mês já selado não é reconsultado**.
 - **Contrato da API estável:** os campos de `api/v1` descritos em `API.md` não mudam de forma.
 - Orçamento, custo dos prêmios e valores de premiação ficam **fora** do painel e do repositório.
-  Os **volumes** dos estratégicos têm aba própria, sem pontos e sem premiação (documento de regras v3.6, seção 1: a
-  redação antiga "fora do escopo do painel" foi corrigida nessa versão).
-- **Quadro de pontuação da Band (23/11/2026, etapa 30, pedido da Karen; só tela):** a aba Estratégicos passou a ter,
-  acima da tabela, uma caixa por mês do trimestre já iniciado (os fechados e o vigente) mais o **acumulado**, e o
-  detalhe por pilar **só do mês vigente**. São as **faixas do incentivo aplicadas ao % de cada pilar da linha TOTAL da
-  própria aba** (a empresa inteira, todas as rotas com Real): é **leitura de volume da Band, não pontuação de pessoa**
-  — os Estratégicos continuam **sem pontos, sem gatilho e sem premiação** no regulamento, e a tela diz isso em texto,
-  sempre visível (a aba é feita para print). **Nenhuma regra nova:** o cálculo é `pontosBand` no adaptador, que só
+  Os **volumes** dos estratégicos têm aba própria (documento de regras v3.6, seção 1: a redação antiga "fora do
+  escopo do painel" foi corrigida nessa versão). Desde 02/12/2026 a aba tem **pontos, gatilho e premiação da Band**
+  (v4.9, abaixo); o **valor** do prêmio continua fora do painel e do repositório.
+- **Quadro de pontuação da Band (23/11/2026, etapa 30, pedido da Karen):** a aba Estratégicos tem, acima da tabela,
+  uma caixa por mês do trimestre já iniciado (os fechados e o vigente) mais o **acumulado**, e o detalhe por pilar
+  **só do mês vigente**. São as **faixas do incentivo aplicadas ao % de cada pilar da linha TOTAL da própria aba**
+  (a empresa inteira, todas as rotas com Real). **Desde 02/12/2026 isso vale premiação** (etapa 34, abaixo). **Nenhuma regra nova:** o cálculo é `pontosBand` no adaptador, que só
   chama `motor.calcPilar` e lê `motor.REGRAS.faixas`; o máximo do mês é nº de pilares × a maior faixa (hoje 4 × 5 = 20)
   e nada disso é digitado na tela. Pilar **sem meta** não pontua, vira "–" e deixa o mês **incompleto** (nunca zero);
   mês fechado ausente, com falha ou sem `totais` no snapshot fica **indisponível** e o acumulado, incompleto — nunca se
   soma rota por rota. O selo do mês fechado é o `estadoFechado` da tela (prévia × oficial); o vigente é parcial.
+- **Estratégicos passam a ter pontos, gatilho e premiação (02/12/2026, etapa 34, decisão informada pela Karen;
+  documento de regras v4.9, seções 1, 3 e 8):** é **mudança de regulamento**. A frase antiga — "Estratégicos: só
+  volume por gerência, sem pontos, gatilhos ou premiação" — **deixou de valer**. **Só a Band pontua:** as gerências
+  continuam com volume, **sem pontos, sem status e sem posição**, e a tabela por gerência **não** ganhou coluna de
+  pontos. **Só o acumulado do trimestre vale** (os pontos de cada mês continuam aparecendo, porque é assim que se lê
+  o acumulado), e o gatilho é de **40 pontos acumulados** sobre os mesmos **5 pilares** da aba, **Missões Guiadas
+  incluída**. O mínimo é configuração — `REGRAS.gatilhoPontos.BAND` (padrão do motor, como o `SV: 60` e o `RT: 17`),
+  trocável pelo `ajustes.json` → `regras.gatilhoPontos.BAND` e pelo campo **"Mínimo da Band"** da Administração —,
+  **nunca escrito na lógica nem na tela**: o teste que varre o template atrás de 17, 20 e 60 fixos passou a varrer o
+  **40** também. Quem decide o estado é o motor (**`gatilhoBand`**, função pura, com os textos em `REGRAS.statusBand`);
+  o adaptador só entrega o acumulado somado e o `podeSomar` em `pontosBand`. **Três estados, sempre com texto e nunca
+  só cor:** **atingido** (acumulado ≥ gatilho), **não atingido** (abaixo **e** não há mais nada a somar) e
+  **incompleto** (abaixo e ainda pode somar — falta mês ou pilar, mês do trimestre que nem começou, ou **o mês vigente
+  ainda correndo**, que é o caso de hoje). A **assimetria** é de propósito: acumulado que **já** bate o gatilho é
+  **atingido mesmo com mês faltando**, porque o que falta nunca subtrai. Na tela, a frase "não vale premiação" saiu e
+  deu lugar a quem pontua (a Band), ao que decide (o acumulado) e ao mínimo, com "as gerências não pontuam" no mesmo
+  lugar. ⚠️ **A quem a premiação se aplica não foi dito** (pendência 13 do documento de regras): o painel mostra só
+  pontos, gatilho e estado — **nenhum público premiado e nenhum valor**. Nada mais muda: faixas, pontos de cada mês,
+  tabela por gerência, linha TOTAL, abas Rota, Supervisão, Ranking e Confrontos e os gatilhos de SV (60) e
+  Consultor (17) ficam idênticos.
 - **Missões Guiadas nos Estratégicos (30/11/2026, etapa 31, decisão informada pela IM; documento de regras v4.3,
   seções 1, 4 e 8):** a aba passou a acompanhar o pilar, porque os Estratégicos são medidos nos pilares da SV Mista e
   Missões Guiadas é um deles. **Nada novo é apurado:** meta e realizado saem da **mesma fonte das rotas**
@@ -823,7 +846,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 242 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 255 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.

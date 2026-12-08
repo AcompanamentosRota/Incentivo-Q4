@@ -98,7 +98,10 @@ endereço não consegue ler a API. Da API vêm meta, realizado, online e meta di
 Estratégicos, os totais de cada gerência e da empresa (`gerencias/{GC}.json` e `resumo.json`), que incluem
 todas as rotas com Real, inclusive as de fora do incentivo. Desde 30/11/2026 essa aba traz também o pilar
 **Missões Guiadas** por gerência e no Total Band: como a API não o publica nos totais, ele é somado das rotas
-a partir do `missoes.json`, a mesma fonte das abas Rota e Supervisão. O canal
+a partir do `missoes.json`, a mesma fonte das abas Rota e Supervisão. Desde 02/12/2026 a aba tem **pontos,
+gatilho e premiação**, e **só a Band pontua**: o quadro mostra os pontos de cada mês e o **acumulado do
+trimestre**, que é o que decide, contra um mínimo que vem da configuração (40 por padrão). As gerências
+continuam só com volume, sem pontos e sem status; o valor do prêmio fica fora do painel. O canal
 (Mista/Segmentada) ainda vem da base de segmentação embutida (`painel-q4/data/data.json`). Aberto direto do
 computador, sem a API, o painel usa essa base embutida inteira e avisa no rodapé ("base embutida").
 

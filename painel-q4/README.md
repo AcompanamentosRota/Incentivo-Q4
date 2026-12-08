@@ -397,9 +397,18 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
 - **Quadro de pontuação da Band (23/11/2026, etapa 30):** acima da tabela da aba Estratégicos, mostra uma caixa por
   mês do trimestre já iniciado (os fechados e o vigente) mais o **acumulado**, e, à direita, o detalhe por pilar **só do
   mês vigente**. São as **faixas do incentivo aplicadas ao % de cada pilar da linha TOTAL da própria aba** — a empresa
-  inteira, com todas as rotas que tiveram Real. É **leitura de volume, não pontuação de pessoa**: os Estratégicos não
-  têm pontos, gatilho nem premiação no regulamento (documento de regras, seção 1), e o quadro diz isso em texto, na
-  tela. O cálculo é de `pontosBand()` no adaptador, que só chama `motor.calcPilar` e lê `motor.REGRAS.faixas`:
+  inteira, com todas as rotas que tiveram Real. **Desde 02/12/2026 (decisão da Karen; documento de regras v4.9) os
+  Estratégicos têm pontos, gatilho e premiação, e só a Band pontua:** o quadro mostra os pontos de cada mês e o
+  **acumulado do trimestre**, que é o que decide, contra o **mínimo de `REGRAS.gatilhoPontos.BAND`** (40 por padrão,
+  trocável pelo `ajustes.json` e pelo campo "Mínimo da Band" da Administração — nenhum número de regra na tela). O
+  estado do acumulado sai de **`motor.gatilhoBand`** e aparece por extenso: **atingido** (≥ o mínimo), **não
+  atingido** (abaixo e sem mais nada a somar) ou **incompleto** (abaixo e ainda pode somar — mês ou pilar faltando,
+  mês que nem começou, ou o mês vigente ainda correndo). Acumulado que **já** bate o mínimo é **atingido mesmo com
+  mês faltando**: o que falta só soma. As **gerências não pontuam** — a tabela abaixo continua sendo volume, sem
+  pontos e sem status —, o quadro diz isso em texto, na tela, e **o valor do prêmio não aparece em lugar nenhum**
+  (⚠️ a quem a premiação se aplica é a pendência 13 do documento de regras).
+  O cálculo é de `pontosBand()` no adaptador, que só chama `motor.calcPilar`, `motor.gatilhoBand` e lê
+  `motor.REGRAS.faixas`:
   **nenhuma faixa nova e nenhuma conta na tela**. O máximo do mês é nº de pilares × a maior faixa (hoje 5 × 5 = 25,
   desde que **Missões Guiadas** entrou na aba em 30/11/2026). Com 5 pilares a lista por pilar fica em **duas
   colunas** (`.etppl`), para a aba continuar sem rolagem em 1920×1080, 1920×940 e 1366×768.
