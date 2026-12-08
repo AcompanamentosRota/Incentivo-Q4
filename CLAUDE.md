@@ -19,7 +19,8 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
   anterior (conferência da IM em 17/11/2026 e medição do gerador em 18/11/2026: **zero divergências** em 201 rotas).
   Toda a lógica fica em `backend/gerador/missoes.py`; a consulta, em `fontes.carregar_cobertura_missoes`.
   A **base de elegíveis é montada à mão todo mês** e mora em `backend/dados/missoes/AAAAMM.csv` (CSV `;`, UTF-8,
-  colunas `missao;cod_produto;cod_cliente`), dentro do repositório e **fora** de `frontend/` e de `api/v1/`, porque
+  colunas `missao;cod_produto;cod_cliente` e, desde dezembro/2026, a quarta coluna **opcional** `medida`), dentro
+  do repositório e **fora** de `frontend/` e de `api/v1/`, porque
   tem código de cliente: **nada do conteúdo dela é publicado**, só contagens por rota. Sem a base do mês o pilar fica
   "sem dados", não pontua e o painel avisa — nunca 100%, nunca zero, nunca o número do mês anterior (seção 7).
   O modelo antigo continua sendo consultado como **rede de segurança** da transição
@@ -101,7 +102,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | `backend/gerador/` | consultas, contas e montagem dos JSONs | pessoas (PR) |
 | `backend/gerador/exclusoes.py` | notas fiscais tiradas do Real do fechamento (lista + funções puras) | pessoas (PR) |
 | `backend/gerador/missoes.py` | Missões Guiadas: carga e validação da base de elegíveis, cruzamento com a cobertura, invariante e rede de segurança (funções puras) | pessoas (PR) |
-| `backend/dados/missoes/AAAAMM.csv` | base de clientes elegíveis do mês, **montada à mão**: `missao;cod_produto;cod_cliente`. Tem código de cliente: nunca vai para a API | pessoas (PR), antes do dia 1 |
+| `backend/dados/missoes/AAAAMM.csv` | base de clientes elegíveis do mês, **montada à mão**: `missao;cod_produto;cod_cliente` + `medida` (4ª coluna opcional). Tem código de cliente: nunca vai para a API | pessoas (PR), antes do dia 1 |
 | `backend/odata/` | cliente OData, copiado do projeto da TI | pessoas (PR), replicando a TI |
 | `backend/scripts/gerar.py` | gera a API; `_missoes` (cruzamento das Missões de um mês qualquer) e `_missoes_da_previa` (o do mês em prévia, só no dicionário dele) | pessoas (PR) |
 | `backend/scripts/servir.py` | sobe o site local como no Pages | — |
@@ -204,7 +205,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.6, 04/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.7, 07/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -658,22 +659,43 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   mês) só **trocam** os 4 e 5 do mês de referência quando ele já tem os 5 no `CONFIG`; nunca completam um mês sozinhos.
 - **Missões Guiadas: publique a base de elegíveis ANTES DO DIA 1** (passo manual, 18/11/2026). Ela é montada à mão,
   não existe em modelo nenhum do Datasphere e entra por PR em `backend/dados/missoes/AAAAMM.csv` (CSV `;`, UTF-8,
-  cabeçalho `missao;cod_produto;cod_cliente`, uma linha por par elegível). Enquanto ela não estiver na `main`, o
+  cabeçalho `missao;cod_produto;cod_cliente`, com a 4ª coluna `medida` opcional, uma linha por par elegível).
+  Enquanto ela não estiver na `main`, o
   gerador grava um `missoes.json` **sem missões**, com a razão, e o pilar fica "sem dados" para todo mundo: não
   pontua, não vira zero e **nunca herda o número do mês anterior**. Conferir depois do merge: o log da rodada diz
   quantos pares entraram e quantas linhas foram ignoradas, e o painel repete isso em Regras > Dados e alertas.
   Para testar sem pôr o arquivo no repositório: `python scripts/gerar.py --base-missoes <pasta> --saida <fora>`.
 - **Missões Guiadas** deixa de ser validada em 100% a partir de novembro. A fonte de **novembro** está definida
   desde 10/11/2026 (`CONFIG.missoesConfig` + `api/v1/missoes.json`; seção 5), então o mês volta a ter os 5 pilares
-  valendo. **Dezembro continua FORA do `missoesConfig` de propósito (decisão da IM em 03/12/2026, etapa 35):** a base
-  do mês tem **quatro** missões ("Traga de Volta", "Aumente a Família", "Digital · pedido no BandToGo" e "Mesa de Fim
-  de Ano", 35 tarefas por rota), a **meta por rota não foi decidida** e a missão **Digital não é mensurável pelo
-  cruzamento de hoje**: ela é medida pela **origem do pedido** (a base traz "ORIGEM B2B" no lugar do código de produto
-  e "QUALQUER PRODUTO" na chave), e não por cobertura de produto por cliente — `backend/gerador/missoes.py` não
-  acharia cobertura nenhuma e daria **zero para todo mundo, em silêncio**. O formato do CSV
-  (`missao;cod_produto;cod_cliente`) também não comporta missão sem produto. Enquanto isso o pilar fica "sem dados",
-  não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de 100% assumido. Quando a
-  decisão vier, acrescente a entrada (`{ mes: 12, metaPorRota, contam: [...] }`), rode o `build.py` e comite o HTML.
+  valendo. **Dezembro: a decisão veio, e o pilar continua FORA do `missoesConfig` até a Digital ser apurável
+  (etapa 37).** A base do mês tem **quatro** missões ("Traga de Volta", "Aumente a Família", "Digital · pedido no
+  BandToGo" e "Mesa de Fim de Ano", 35 tarefas por rota) e **as quatro contam**, com **meta 18 por rota** (decisão
+  da Karen informada em 03/12/2026; SV, gerência e Band somam as rotas que entram — 18 × nº de rotas, nunca 18 fixo
+  num nível acima). A missão **Digital não é medida por cobertura de produto**, e sim pela **origem do pedido**: a
+  coluna é **`ORIGEM_Pedido`** do `AM_FAT_BND_ANALISE_META` (Edm.String, rótulo "Origem"; valores no modelo em
+  08/12/2026: `Attende`, `B2B`, `Coke ToGo`, `Cokenet`, `EDI`, `Infocom`, `Pedido Basis`) e o valor do Band ToGo é
+  **`B2B`** (confirmado pela Karen em 08/12/2026 — `Coke ToGo` era o outro candidato e dava quase o dobro, então
+  **nunca se deduz esse valor**). Não confunda com `FL_DIGITALIZADO_B2B_Clien`, que é atributo do cliente, nem com
+  `META_B2B`, que é medida de meta, nem com `FONTE`, que é o sistema. O formato do CSV **já comporta** a missão sem
+  produto, pela 4ª coluna `medida` (etapa 37, abaixo). **Falta** a consulta da origem no gerador e a base de
+  dezembro na `main`: enquanto faltarem, a entrada do mês **não entra** no `missoesConfig` — as quatro missões e o
+  18 **andam juntos** (configurar três missões com meta 18 penalizaria toda rota com um número que parece certo), o
+  pilar fica "sem dados", não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de
+  100% assumido. Quando as duas peças entrarem, acrescente `{ mes: 12, metaPorRota: 18, contam: [as quatro] }`,
+  rode o `build.py` e comite o HTML.
+- **A 4ª coluna `medida` da base de elegíveis (07/12/2026→08/12/2026, etapa 37):** `missao;cod_produto;cod_cliente`
+  ganhou **`medida`**, **opcional**, porque o par elegível da Digital não tem código de produto. Cabeçalho **sem** a
+  coluna, ou célula vazia, vale `produto`: outubro e novembro continuam lidos **byte a byte** como antes (o
+  cabeçalho é procurado por **nome**, nunca por posição). `medida = produto` manda o par para `Base.pares` (e só
+  esses vão no `$filter` da cobertura, por `Base.produtos`); `medida = origem` põe o **valor da origem** em
+  `cod_produto` e manda o par para `Base.origens` (`Base.valores_origem` e `Base.missoes_por_origem`). Qualquer
+  outro valor **derruba a linha** com motivo próprio: a medida nunca é adivinhada. Coluna nova e **não** valor
+  sentinela de propósito — um sentinela dentro de `cod_produto` dividiria namespace com código de produto de
+  verdade, e um código digitado errado viraria par da Digital (ou o contrário) sem o leitor ter como recusar nada.
+  Enquanto a consulta da origem não existir, missão com par por origem fica **fora do documento**, com aviso
+  (`missoes.cruzar`), inteira mesmo se também tiver par por produto: o pilar fica "sem dados", que o painel já
+  trata, e **meio número é número errado**. O bloco publicado ganha `base.pares_origem` **só** quando a base tem
+  par por origem (API.md, por acréscimo).
 - **Missões Guiadas de um mês FECHADO vêm do snapshot (04/12/2026, etapa 36, decisão informada pela IM; documento de
   regras v4.6, seções 4 e 8; pendência 6 resolvida):** o `missoes.json` é de **um mês só** e não congela com o
   fechamento. Em 03/12/2026 a API virou para dezembro e o realizado de **novembro**, já mês fechado, passou a ser lido
