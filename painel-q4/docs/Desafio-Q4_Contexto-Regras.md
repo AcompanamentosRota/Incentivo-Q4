@@ -1,4 +1,18 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.7 (07/12/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v4.8 (08/12/2026)
+
+**v4.8:** **Missões Guiadas de dezembro passa a pontuar** (decisão da Karen, informada em 03/12/2026; valor da
+origem confirmado em 08/12/2026; seções 2, 4 e 9). São **quatro** missões — "Traga de Volta", "Aumente a Família",
+"Digital · pedido no BandToGo" e "Mesa de Fim de Ano" — e a **meta é 18 por rota**; no SV, na gerência e no Total
+Band a meta é **18 × o número de rotas que entram na soma**, nunca 18 fixo num nível acima. **As quatro andam
+juntas com o 18:** configurar três missões contra a meta das quatro penalizaria toda rota com um número que
+*parece* certo, então ou entram as quatro, ou o pilar fica "sem dados". Três das quatro são apuradas como em
+novembro, pela **cobertura por cliente × produto**; a **Digital** é a primeira missão medida por outra coisa — a
+**origem do pedido** (`ORIGEM_Pedido = 'B2B'`, o app Band ToGo) —, e vale quando o cliente elegível tem **qualquer
+positivação no mês** com aquela origem, contado **uma vez só**. O valor `'B2B'` foi **confirmado por reconciliação**
+com a planilha do Back Office (corte da manhã de 08/12/2026: **321 realizações em 154 rotas**, os dois números
+exatos), nunca deduzido do nome: `'Coke ToGo'`, o outro candidato, daria 432 em 172 rotas. Com isso o teto do mês
+volta a ser o dos **5 pilares: 25 pontos**, e a **pendência 5 está resolvida**. Nenhuma regra de cálculo muda:
+faixas, gatilhos, confrontos, ranking, outubro e novembro ficam idênticos.
 
 **v4.7:** **produto que volta ao estoque entra como ACRÉSCIMO na base das Missões Guiadas** (decisão da Karen,
 informada em 07/12/2026; seção 4). É o **sentido de volta** da regra da v4.2, que trata do produto que **sai** por
@@ -160,7 +174,7 @@ v3.6: a Rota não recebe o +5.
 - **Mecânica:** (1) pontos por desempenho em 5 pilares; (2) confrontos entre SVs (+5 pontos **só para o SV vencedor**, que só entram depois do fechamento do mês); (3) gatilhos para validar pontos e entrar na premiação; (4) ranking por cargo e canal.
 - **Base de medição:** todos os pilares são avaliados em **TT mês, % sobre a meta**.
 - **Estratégicos:** medidos nos pilares da SV Mista, sem confrontos. **Têm aba própria no painel**, que mostra o **volume da gerência inteira** (todas as rotas com Real), **sem pontos e sem premiação**.
-  - **Missões Guiadas entra na aba (decisão informada pela IM em 30/11/2026).** Como os Estratégicos são medidos nos pilares da SV Mista e Missões Guiadas é um deles, o pilar aparece por **gerência** e no **Total Band**, ao lado dos itens de volume. A **meta** sobe de **rota → supervisão → gerência → Band**: a meta por rota da configuração do mês (hoje 10) **vezes o número de rotas que têm missão** — rota sem missão no arquivo **não soma meta**. O **realizado** é exatamente o das rotas (o cruzamento da seção 4, com o Online), somado na mesma hierarquia. Em **outubro** o pilar conta como **validado em 100%** para os Estratégicos, igual às rotas e aos SVs; em **novembro e dezembro**, a regra normal do mês (dezembro fica "sem dados" enquanto não tiver meta). A contagem das missões **não entra** na soma de volume, no **% Refri** nem na conciliação da aba, e é mostrada como **número inteiro** (é contagem de cliente × produto, não volume). Os Estratégicos continuam **sem pontos de pessoa, sem gatilho e sem premiação**.
+  - **Missões Guiadas entra na aba (decisão informada pela IM em 30/11/2026).** Como os Estratégicos são medidos nos pilares da SV Mista e Missões Guiadas é um deles, o pilar aparece por **gerência** e no **Total Band**, ao lado dos itens de volume. A **meta** sobe de **rota → supervisão → gerência → Band**: a meta por rota da configuração do mês (hoje 10) **vezes o número de rotas que têm missão** — rota sem missão no arquivo **não soma meta**. O **realizado** é exatamente o das rotas (o cruzamento da seção 4, com o Online), somado na mesma hierarquia. Em **outubro** o pilar conta como **validado em 100%** para os Estratégicos, igual às rotas e aos SVs; em **novembro e dezembro**, a regra normal do mês (dezembro com as quatro missões e meta 18 desde 08/12/2026, v4.8). A contagem das missões **não entra** na soma de volume, no **% Refri** nem na conciliação da aba, e é mostrada como **número inteiro** (é contagem de cliente × produto, não volume). Os Estratégicos continuam **sem pontos de pessoa, sem gatilho e sem premiação**.
 
 ## 2. Pontuação por pilar (por mês)
 
@@ -224,7 +238,7 @@ de novembro**, informado pela Karen em 03/12/2026):
 | 5 (Coringa) | Volume Powerade | Missões Guiadas |
 
 - Os pilares 1 a 3 são os mesmos de outubro nos dois meses, e desde 03/12/2026 os coringas 4 e 5 também: as três tabelas desta seção são iguais. Mês sem os 5 pilares na configuração do painel mostra "Pilares de <mês> ainda não configurados" e não calcula pontos nem ranking — nenhum mês do Q4 está nesse estado desde 03/12/2026.
-- **Missões Guiadas de dezembro continua sem meta e sem lista de missões** (pendência 5): o pilar aparece **"sem dados"**, não pontua e **nunca se assume 100% nem zero**, então o teto do mês é o dos **4 pilares de volume: 20 pontos**.
+- **Missões Guiadas de dezembro pontua desde 08/12/2026** (v4.8, logo abaixo): quatro missões e meta **18** por rota, então o teto do mês é o dos **5 pilares: 25 pontos**. Enquanto a base do mês ou a apuração da missão Digital faltarem, o pilar volta a "sem dados" — não pontua, **nunca se assume 100% nem zero** — e o teto do mês cai para os **4 pilares de volume: 20 pontos**.
 - **Pilares de volume** (os únicos válidos em confronto): todos, exceto Missões Guiadas.
 - **Missões Guiadas:** em **outubro** entra **validada em 100%** para todos os cargos que a têm, o que vale **3 pontos**. De **novembro** em diante o pilar tem meta e realizado e pontua nas mesmas faixas dos demais.
 
@@ -268,8 +282,8 @@ contam de novo**.
 - **Rota que não aparece** no arquivo fica com realizado nulo: o pilar é "sem dados" para ela, não pontua e entra nos
   alertas. Nunca vira zero. Rota com elegíveis e nenhuma compra fica com **0**, que é o número certo dela.
 - **Cliente da base que não está no cadastro** é ignorado, com aviso (13 linhas de 4.019 em 18/11/2026).
-- **Dezembro** ainda não tem meta nem lista de missões decididas: enquanto não tiver, o pilar aparece "sem dados" e
-  **não pontua** — nunca se assume 100%. A base de dezembro também precisa ser publicada antes do dia 1.
+- **Dezembro** tem meta e lista de missões desde 08/12/2026 (bloco próprio no fim desta seção): quatro missões e
+  meta **18** por rota. A base do mês também precisa estar publicada antes do dia 1.
 - A meta e a lista de missões ficam na **configuração** do painel (e podem ser trocadas pelo admin), nunca fixas no
   código ou na tela.
 - **Troca de produto por falta na empresa (Karen, 25/11/2026).** Quando um produto sai dos pilares das Missões
@@ -311,6 +325,47 @@ contam de novo**.
     nos Estratégicos, um mês cujo arquivo seja de **outro** `anomes` fica **"indisponível"** — nunca se usa o número de
     outro mês. Outubro não depende do arquivo (é validada).
   - **Meta dia continua não existindo** para o pilar, aqui também: a coluna sai da tela, como nas abas Rota e Supervisão.
+
+**Missões Guiadas de dezembro (decisão da Karen informada em 03/12/2026; valor da origem confirmado em
+08/12/2026):**
+
+| Medida | Regra |
+|---|---|
+| **Realizado da rota** | A soma, no mês, das **quatro** missões da base: **"Traga de Volta"**, **"Aumente a Família"**, **"Digital · pedido no BandToGo"** e **"Mesa de Fim de Ano"**. |
+| **Meta da rota** | **18**, igual para todas as rotas. |
+| **Supervisor, gerência e Total Band** | A soma das rotas que entram, dos dois lados: realizado somado e meta de **18 por rota que entra na soma** (nunca 18 fixo num nível acima). No Total Band, **201 × 18 = 3.618**. |
+| **Online / meta dia** | Como em novembro: o **Online existe** (inclusive na missão Digital) e a **meta dia** continua não existindo para o pilar. |
+
+- **As quatro missões andam juntas com o 18.** Configurar três delas contra a meta das quatro penalizaria toda rota
+  com um número que *parece* certo. Ou entram as quatro, ou o pilar fica **"sem dados"** — e o gerador é
+  tudo-ou-nada: se a apuração de uma das quatro não vier, **nenhuma** missão do mês é publicada.
+- **A base do mês** (publicada em 08/12/2026) tem **7.035 pares elegíveis** e **6.157 clientes distintos**, e
+  alcança **as 201 rotas com canal** — entre **29 e 41 pares elegíveis por rota**, mediana **35** (medido em 08/12/2026
+  contra o cadastro publicado; o briefing do Back Office falava em 32 a 37 tarefas por rota). Por missão: "Traga de
+  Volta" 4.146 pares em 92 produtos, "Aumente a Família" 1.219 em 11 produtos, "Mesa de Fim de Ano" 734 em 5 produtos
+  e "Digital · pedido no BandToGo" 936 **sem produto**. ⚠️ A Digital tem elegível em **189 das 201 rotas**: nas outras
+  12 nenhum cliente da rota entrou na missão, então ela soma no máximo as outras três — a meta continua 18, porque
+  é a mesma para todas as rotas (os elegíveis nunca são denominador).
+- **A missão Digital é medida pela ORIGEM DO PEDIDO, não por cobertura de produto.** Ela vale quando o cliente
+  elegível tem **qualquer positivação no mês** com origem `'B2B'` (o app Band ToGo), contada **uma vez só**: Real
+  (até ontem) e Online (hoje) são disjuntos. É a primeira missão que não se apura por produto, e por isso a base
+  ganhou uma quarta coluna **`medida`** (`produto` ou `origem`), opcional — sem ela, como em outubro e novembro,
+  toda linha é produto.
+- **O valor `'B2B'` foi confirmado por reconciliação, nunca deduzido do nome.** O rótulo da planilha do Back Office
+  ("ORIGEM B2B") não é um valor do modelo. Medido em 08/12/2026 na coluna `ORIGEM_Pedido` do
+  `AM_FAT_BND_ANALISE_META`, com `'B2B'` a missão dá **321 realizações em 154 rotas** — os dois números exatos da
+  planilha do Back Office no corte da manhã daquele dia. `'Coke ToGo'`, o outro candidato plausível, daria 432 em
+  172 rotas. Filtro errado aqui daria **zero para todo mundo, em silêncio**, ou um número quase certo: é por isso
+  que o valor se confirma contra o número do Back Office, e não pelo nome.
+- **Clientes fora do cadastro da API:** 11 pares da base (8 em "Traga de Volta", 1 em "Aumente a Família", 1 em
+  "Mesa de Fim de Ano" e 1 na Digital) têm cliente que não está no cadastro publicado. São **ignorados com aviso**,
+  como em novembro, e não entram em meta nem em realizado de ninguém.
+- Todo o resto é **igual a novembro**: faixas, Online, as duas rotas (realização na rota da chave da meta, elegível
+  na rota do cliente), o invariante, a rota que não aparece no arquivo ("sem dados", nunca zero), a base montada à
+  mão e publicada por PR antes do dia 1, e a meta e a lista vindas da **configuração** do painel — nunca fixas no
+  código ou na tela. A missão por origem tem um **invariante próprio**, porque sem produto para separar dois pares
+  do mesmo cliente contariam a mesma positivação duas vezes: realizado + online de todas as rotas = clientes
+  elegíveis **distintos** cobertos com aquela origem, e nenhum cliente com dois valores de origem na mesma missão.
 
 ## 5. Confrontos entre supervisores
 
@@ -524,7 +579,29 @@ ser guardado no **snapshot do mês fechado**, junto com o volume e a cobertura.
 2. **Pontos acumulados da Rota:** assumido como não aplicável (zera todo mês).
 3. **Confrontos:** prazo de registro em cada mês.
 4. ~~**Coringas 4 e 5 de dezembro:** ainda não decididos.~~ **RESOLVIDA em 03/12/2026** (decisão informada pela Karen): são os mesmos de novembro, e dezembro voltou a calcular pontos e ranking (seção 1, v4.5).
-5. **Fonte de Missões Guiadas de dezembro:** a de **novembro** está definida (duas missões e meta 10, decisão de 10/11/2026, seção 4); a de **dezembro** ainda não, e em 03/12/2026 a IM decidiu **não configurar o mês** por enquanto. A base de elegíveis de dezembro chegou com **quatro** missões (6.825 linhas, 195 rotas, 35 tarefas por rota): "Traga de Volta" (92 produtos), "Aumente a Família" (9 produtos), "Digital · pedido no BandToGo" (**sem produto**) e "Mesa de Fim de Ano" (5 produtos). ⚠️ **Dois bloqueios:** (a) a **meta por rota** de dezembro não foi decidida (em novembro era 10, com cerca de 20 tarefas por rota); (b) a missão **Digital** é medida pela **origem do pedido** — a base traz "ORIGEM B2B" no lugar do código de produto e "QUALQUER PRODUTO" na chave, nas 936 linhas —, e **não** por cobertura de produto por cliente, que é o único cruzamento que o gerador sabe apurar (`backend/gerador/missoes.py` + `fontes.carregar_cobertura_missoes`): ele não acharia cobertura nenhuma e daria **zero para todo mundo, em silêncio**. O formato do CSV (`missao;cod_produto;cod_cliente`) também não comporta missão sem produto. Enquanto não houver meta e lista de missões do mês, o pilar aparece "sem dados" e não pontua. ⚠️ Em aberto também: quando novembro fechar, o `fechado/AAAAMM.json` **não** guarda missões, então o realizado do pilar continua vindo do `missoes.json` do momento — ele não congela junto com o mês. ⚠️ **Passo manual da virada (18/11/2026):** a base de clientes elegíveis é montada à mão e publicada por PR em `backend/dados/missoes/AAAAMM.csv`. Falta combinar **quem publica e até quando**: enquanto a base do mês não chegar, o pilar fica "sem dados" para todo mundo. ⚠️ Em aberto também: o `missoes.json` passa a ser **de um mês só**, então um mês cujo arquivo foi gerado antes da troca de fonte não tem o Online — isso não muda nenhum número já apurado, só o que a tela mostra como Online.
+5. ~~**Fonte de Missões Guiadas de dezembro.**~~ **RESOLVIDA em 08/12/2026** (decisão da Karen informada em
+   03/12/2026; valor da origem confirmado em 08/12/2026; seção 4, v4.8). O mês entrou com **quatro** missões e meta
+   **18 por rota** — as quatro andam juntas com o 18 —, e os dois bloqueios de 03/12/2026 caíram:
+   (a) a **meta por rota** é 18, contra os **29 a 41 pares elegíveis por rota** da base, mediana 35 (em novembro
+   eram 10, com 18 a 22 pares por rota); (b) a missão **Digital** passou a ser apurada pela **origem do pedido**
+   (`ORIGEM_Pedido = 'B2B'`, o app Band ToGo), e não por cobertura de produto: a base ganhou a quarta coluna
+   **`medida`** (`produto` ou `origem`, opcional — sem ela toda linha é produto, e outubro e novembro continuam
+   lidos byte a byte como antes) e o gerador ganhou a consulta da positivação por origem, com invariante próprio.
+   A base publicada em 08/12/2026 tem **7.035 pares elegíveis**, **6.157 clientes distintos** e alcança **as 201
+   rotas com canal**: "Traga de Volta" 4.146 pares em **92 produtos**, "Aumente a Família" 1.219 em **11 produtos**,
+   "Mesa de Fim de Ano" 734 em **5 produtos** e "Digital · pedido no BandToGo" **936 sem produto**. O valor da
+   origem foi confirmado **por reconciliação** com a planilha do Back Office (corte da manhã de 08/12/2026: **321
+   realizações em 154 rotas**, os dois números exatos), e não pelo nome: `'Coke ToGo'` daria 432 em 172 rotas.
+   **Nada parcial:** se a apuração de uma das quatro não vier, o gerador não publica missão nenhuma do mês e o
+   pilar fica "sem dados" — três missões contra a meta das quatro seria um número que *parece* certo.
+   ⚠️ **Em aberto:** a Digital tem elegível em **189 das 201 rotas** (nas outras 12 nenhum cliente da rota entrou
+   na missão), então nessas 12 a meta de 18 só pode ser atingida pelas outras três missões; a meta continua 18 para
+   todas, porque os elegíveis nunca são denominador. ⚠️ **Passo manual da virada (18/11/2026), que continua:** a
+   base de clientes elegíveis é montada à mão e publicada por PR em `backend/dados/missoes/AAAAMM.csv`, e falta
+   combinar **quem publica e até quando** — enquanto a base do mês não chegar, o pilar fica "sem dados" para todo
+   mundo. ⚠️ Em aberto também: o `missoes.json` é de **um mês só**, então um mês cujo arquivo foi gerado antes da
+   troca de fonte não tem o Online; isso não muda nenhum número já apurado, só o que a tela mostra como Online.
+
 6. ~~**Missões Guiadas de um mês fechado nas abas Rota e Supervisão (30/11/2026).**~~ **RESOLVIDA em 04/12/2026**
    (decisão informada pela IM; seção 4, v4.6): o realizado do pilar passa a ser guardado no **snapshot do mês fechado**
    (`fechado/AAAAMM.json` → bloco `missoes`) e um mês fechado é lido dali, com o `anomes` sempre conferido; mês fechado
@@ -550,7 +627,7 @@ ser guardado no **snapshot do mês fechado**, junto com o volume e a cobertura.
 
 **Resolvidos:** **pilar sem fonte num mês fechado**, que deixa o pilar "sem dados" sem zerar o mês, marca o acumulado
 do SV como provisório e mantém a posição oficial de quem já bateu o gatilho, com o realizado das Missões guardado no
-snapshot do mês fechado (IM, 04/12/2026, seções 4 e 8); **Missões Guiadas nos Estratégicos**, por gerência e no Total Band, com outubro validado em 100% e
+snapshot do mês fechado (IM, 04/12/2026, seções 4 e 8); **Missões Guiadas de dezembro** com quatro missões e meta 18 por rota, com a Digital medida pela **origem do pedido** (`ORIGEM_Pedido = 'B2B'`, confirmado por reconciliação) — Karen, 03/12/2026 e 08/12/2026, seção 4; **Missões Guiadas nos Estratégicos**, por gerência e no Total Band, com outubro validado em 100% e
 o pilar no quadro da Band (IM, 30/11/2026, seções 1, 4 e 8); **fonte das Missões Guiadas pelo cruzamento cobertura × base de elegíveis**, com Online (hoje) e resultado idêntico ao da fonte anterior (17/11/2026, seção 4); **Missões Guiadas de novembro** com dado real — duas missões ("Aumente A Família" e "Traga De Volta"), meta 10 por rota e, no SV, a soma das rotas da mesa (10/11/2026, seção 4); mínimo de pontos do Consultor = **17 no mês** (gerência de planejamento e IM, 29/10/2026); **+5 do confronto só para o SV vencedor**, sem extensão à mesa (03/11/2026); +5 do confronto só depois do fechamento do mês, nos pontos acumulados do SV, com o vencedor parcial durante o mês (30/10/2026), entrando no dia 1 do mês seguinte e atualizados até o fechamento do flash, quando congelam (05/11/2026);
 **Real = até ontem × faturado de hoje:** medido em 28/10/2026 com `backend/scripts/diagnosticar_real.py --datasphere`, o faturado de hoje aparece **só no Online** (conferido de novo em 05/11/2026 contra a exportação do SAC de novembro: Meta, Real, Online e meta dia batem no total da empresa e rota a rota, com diferenças de 0,1 por arredondamento de 1 casa);
 **Real e Online pela chave e pela rota da meta**, como o SAC (03/11/2026), em **todo o trimestre** desde 16/11/2026; **Mini e Mod = Segmentada**, com o segmento como etiqueta (28/10/2026, confirmado em 30/10/2026); **Estratégicos no painel**, em aba própria, só com o volume da gerência, sem pontos e sem premiação; fechamento oficial só depois do fechamento do flash de vendas, marcado pelo Back Office no painel, com o mês em prévia até lá (04/11/2026); numeração do ranking em todas as linhas, com a posição oficial só para os elegíveis (27/10/2026);

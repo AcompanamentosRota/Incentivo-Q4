@@ -20,6 +20,8 @@ from tests.falso import ConsultaFalsa  # noqa: E402
 CM = M.ColMeta
 
 CABECALHO = "missao;cod_produto;cod_cliente"
+# A quarta coluna, opcional, entra em dezembro/2026 (missão medida pela origem do pedido).
+CAB_MEDIDA = CABECALHO + ";medida"
 CSV = "\n".join([CABECALHO,
                  "Missão Alfa;P1;9001",
                  "Missão Alfa;P1;9002",
@@ -284,32 +286,43 @@ def conferir_formato(texto: str) -> list[str]:
     """Confere o formato da base de elegíveis de um mês. É função do teste: o gerador não precisa dela.
 
     Devolve a lista de problemas (vazia = formato bom), conferindo o que a revisão do PR confere à mão:
-    cabeçalho exato, três colunas por linha, nenhum campo em branco, nenhuma chave repetida e o mesmo par
+    cabeçalho exato, uma coluna por cabeçalho em cada linha, nenhum campo em branco, nenhuma chave repetida
+    e o mesmo par
     cliente + produto em uma missão só. O último caso o gerador NÃO pega — a chave dele inclui a missão, e
     por isso um par repetido em dois blocos da base de origem seria contado duas vezes.
+
+    Os DOIS cabeçalhos valem: o de três colunas (outubro e novembro) e o de quatro, com `medida` no fim
+    (dezembro em diante). A `medida` pode vir vazia (= produto); escrita de outro jeito é problema, porque o
+    gerador derruba a linha. O par é conferido DENTRO de cada medida: o mesmo valor como produto e como
+    origem são coisas diferentes.
     """
     problemas: list[str] = []
     linhas = [l for l in texto.replace("\r\n", "\n").replace("\r", "\n").split("\n") if l.strip()]
     if not linhas:
         return ["arquivo vazio"]
-    if linhas[0] != CABECALHO:
-        problemas.append(f"cabeçalho diferente de {CABECALHO!r}")
-    vistos: set[tuple[str, str, str]] = set()
-    nomes_do_par: dict[tuple[str, str], set[str]] = {}
+    if linhas[0] not in (CABECALHO, CAB_MEDIDA):
+        problemas.append(f"cabeçalho diferente de {CABECALHO!r} e de {CAB_MEDIDA!r}")
+    colunas = 4 if linhas[0] == CAB_MEDIDA else 3
+    vistos: set[tuple[str, str, str, str]] = set()
+    nomes_do_par: dict[tuple[str, str, str], set[str]] = {}
     for n, linha in enumerate(linhas[1:], start=2):
         campos = linha.split(";")
-        if len(campos) != 3:
-            problemas.append(f"linha {n}: {len(campos)} coluna(s), esperado 3")
+        if len(campos) != colunas:
+            problemas.append(f"linha {n}: {len(campos)} coluna(s), esperado {colunas}")
             continue
-        nome, produto, cliente = (c.strip() for c in campos)
+        nome, produto, cliente = (c.strip() for c in campos[:3])
+        medida = (campos[3].strip().lower() if colunas == 4 else "") or gm.MEDIDA_PRODUTO
         if not (nome and produto and cliente):
             problemas.append(f"linha {n}: campo em branco")
             continue
-        if (chave := (nome, produto, cliente)) in vistos:
+        if medida not in gm.MEDIDAS:
+            problemas.append(f"linha {n}: medida {medida!r} desconhecida")
+            continue
+        if (chave := (medida, nome, produto, cliente)) in vistos:
             problemas.append(f"linha {n}: chave repetida")
             continue
         vistos.add(chave)
-        nomes_do_par.setdefault((produto, cliente), set()).add(nome)
+        nomes_do_par.setdefault((medida, produto, cliente), set()).add(nome)
     for nomes in nomes_do_par.values():
         if len(nomes) > 1:
             problemas.append(f"mesmo par cliente + produto em {len(nomes)} missoes diferentes")
@@ -347,6 +360,27 @@ class TestFormatoDaBaseDoMes(unittest.TestCase):
         problemas = conferir_formato(CSV + "\n" + REPETIDA_DA_FIXTURE)
         self.assertTrue(any("repetida" in x for x in problemas))
 
+    # --------------- a mesma conferência com a quarta coluna (dezembro em diante)
+    def test_base_com_a_coluna_medida_bem_formada_nao_tem_problema(self):
+        texto = "\n".join([CAB_MEDIDA, "Missão Alfa;P1;9001;produto",
+                           "Missão Alfa;P1;9002;", "Missão Digital;ORIGEM_FICT;9003;origem"])
+        self.assertEqual(conferir_formato(texto), [])
+
+    def test_com_a_coluna_medida_a_contagem_de_colunas_passa_a_ser_quatro(self):
+        self.assertTrue(any("esperado 4" in x for x in conferir_formato(CAB_MEDIDA + "\nMissão Alfa;P1;9001")))
+
+    def test_sem_a_coluna_medida_quatro_colunas_continuam_problema(self):
+        self.assertTrue(any("esperado 3" in x for x in conferir_formato(CSV + "\nMissão Alfa;P1;9009;produto")))
+
+    def test_medida_desconhecida_e_problema(self):
+        texto = CAB_MEDIDA + "\nMissão Alfa;P1;9001;cobertura"
+        self.assertTrue(any("desconhecida" in x for x in conferir_formato(texto)))
+
+    def test_mesmo_valor_em_medidas_diferentes_nao_e_par_cruzado(self):
+        """'B2B' como produto e 'B2B' como origem não são o mesmo par: a medida entra na chave."""
+        texto = "\n".join([CAB_MEDIDA, "Missão Alfa;X1;9001;produto", "Missão Digital;X1;9001;origem"])
+        self.assertEqual(conferir_formato(texto), [])
+
     def test_mesmo_par_em_duas_missoes_e_problema(self):
         problemas = conferir_formato(CSV + "\n" + CRUZADA)
         self.assertTrue(any("mesmo par" in x for x in problemas))
@@ -363,6 +397,128 @@ class TestFormatoDaBaseDoMes(unittest.TestCase):
         for linha in CSV.splitlines()[1:]:
             with self.subTest(linha=linha):
                 self.assertEqual(len([c for c in linha.split(";") if c.strip()]), 3)
+
+
+# ---------------------------------------------------------------- coluna `medida` (opcional, dez/2026)
+# A missão "Digital · pedido no BandToGo" é medida pela ORIGEM DO PEDIDO (ORIGEM_Pedido, confirmada pela Karen
+# em 08/12/2026), não por cobertura de produto: o par elegível dela não tem código de produto. A coluna nova
+# separa os dois tipos de par SEM mexer no que outubro e novembro já liam.
+CSV_MEDIDA = "\n".join([CAB_MEDIDA,
+                        "Missão Alfa;P1;9001;produto",
+                        "Missão Alfa;P1;9002;",            # célula vazia = produto
+                        "Missão Digital;ORIGEM_FICT;9003;origem",
+                        "Missão Digital;ORIGEM_FICT;9004;origem"])
+
+
+class TestColunaMedida(unittest.TestCase):
+    def test_arquivo_de_tres_colunas_nao_muda_em_nada(self):
+        """Outubro e novembro: sem a coluna, toda linha é produto e o resultado é par a par o de antes."""
+        b = base()
+        self.assertEqual(b.origens, ())
+        self.assertEqual(b.valores_origem, [])
+        self.assertEqual(b.missoes_por_origem, [])
+        self.assertEqual(len(b.pares), 4)
+        self.assertEqual(b.produtos, ["P1", "P2"])
+        self.assertEqual(b.missoes, ["Missão Alfa", "Missão Beta"])
+        self.assertNotIn("pares_origem", gm.bloco_base(b))      # o bloco publicado sai idêntico ao de antes
+
+    def test_separa_pares_por_produto_e_por_origem(self):
+        b = base(CSV_MEDIDA)
+        self.assertTrue(b.ok)
+        self.assertEqual(b.pares, (("Missão Alfa", "P1", 9001), ("Missão Alfa", "P1", 9002)))
+        self.assertEqual(b.origens, (("Missão Digital", "ORIGEM_FICT", 9003),
+                                     ("Missão Digital", "ORIGEM_FICT", 9004)))
+        self.assertEqual(b.produtos, ["P1"])                    # o $filter da cobertura NÃO leva a origem
+        self.assertEqual(b.valores_origem, ["ORIGEM_FICT"])
+        self.assertEqual(b.missoes_por_origem, ["Missão Digital"])
+        self.assertEqual(b.missoes, ["Missão Alfa", "Missão Digital"])
+        self.assertEqual(b.ignoradas, {})
+
+    def test_medida_aceita_caixa_e_acento_diferentes(self):
+        b = base(CAB_MEDIDA + "\nMissão Digital;ORIGEM_FICT;9003;ORIGEM\nMissão Alfa;P1;9001;Produto")
+        self.assertEqual(len(b.origens), 1)
+        self.assertEqual(len(b.pares), 1)
+        self.assertEqual(b.ignoradas, {})
+
+    def test_cabecalho_com_a_medida_em_outra_ordem(self):
+        b = base("medida;cod_cliente;missao;cod_produto\norigem;9003;Missão Digital;ORIGEM_FICT")
+        self.assertEqual(b.origens, (("Missão Digital", "ORIGEM_FICT", 9003),))
+
+    def test_medida_desconhecida_derruba_a_linha_em_vez_de_adivinhar(self):
+        b = base(CSV_MEDIDA + "\nMissão Alfa;P1;9005;cobertura")
+        self.assertEqual(b.ignoradas, {gm.MEDIDA_INVALIDA: 1})
+        self.assertEqual(len(b.pares), 2)                       # a linha não entrou como produto
+        self.assertEqual(len(b.origens), 2)
+
+    def test_origem_em_branco_e_ignorada_com_motivo_proprio(self):
+        b = base(CAB_MEDIDA + "\nMissão Digital;;9003;origem\nMissão Alfa;;9001;produto")
+        self.assertEqual(b.ignoradas, {gm.SEM_ORIGEM: 1, gm.SEM_PRODUTO: 1})
+        self.assertFalse(b.ok)
+
+    def test_mesmo_valor_como_produto_e_como_origem_sao_pares_diferentes(self):
+        """A medida entra na chave: 'B2B' produto e 'B2B' origem não se anulam como repetição."""
+        b = base(CAB_MEDIDA + "\nMissão Alfa;X1;9001;produto\nMissão Alfa;X1;9001;origem")
+        self.assertEqual(b.ignoradas, {})
+        self.assertEqual((len(b.pares), len(b.origens)), (1, 1))
+
+    def test_par_por_origem_repetido_e_ignorado(self):
+        b = base(CSV_MEDIDA + "\nMissão Digital;ORIGEM_FICT;9003;origem")
+        self.assertEqual(b.ignoradas, {gm.REPETIDA: 1})
+        self.assertEqual(len(b.origens), 2)
+
+    def test_base_so_com_pares_por_origem_continua_valida(self):
+        b = base(CAB_MEDIDA + "\nMissão Digital;ORIGEM_FICT;9003;origem")
+        self.assertTrue(b.ok)
+        self.assertEqual(b.pares, ())
+        self.assertEqual(b.produtos, [])
+
+    def test_bloco_publicado_conta_os_pares_por_origem_sem_expor_nada(self):
+        bloco = gm.bloco_base(base(CSV_MEDIDA))
+        self.assertEqual((bloco["pares"], bloco["pares_origem"]), (2, 2))
+        texto = repr(bloco)
+        self.assertNotIn("ORIGEM_FICT", texto)                  # nunca valor de origem, produto ou cliente
+        self.assertNotIn("9003", texto)
+
+    def test_filtro_das_missoes_do_mes_vale_para_as_duas_medidas(self):
+        b = base(CSV_MEDIDA, contam=["Missao Digital"])          # sem acento: a comparação normaliza
+        self.assertEqual(len(b.origens), 2)
+        self.assertEqual(b.pares, ())
+        self.assertEqual(b.ignoradas, {gm.FORA_DO_MES: 2})
+
+
+class TestMissaoPorOrigemFicaForaDoDocumento(unittest.TestCase):
+    """Enquanto a consulta da origem não existir, a missão por origem não vira número NENHUM: nem parcial,
+    nem zero. Ela sai do documento com aviso, e o painel a trata como "sem dados" (regra da seção 4)."""
+
+    def test_missao_por_origem_nao_entra_e_avisa(self):
+        b = base(CSV_MEDIDA)
+        missoes, avisos, _ = gm.cruzar(b, {(9001, "P1"): ("R1", False)}, ROTAS)
+        self.assertEqual([m["nome"] for m in missoes], ["Missão Alfa"])
+        self.assertEqual(por_nome(missoes)["Missão Alfa"]["realizado"], 1)
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("Missão Digital", avisos[0])
+        self.assertIn("origem do pedido", avisos[0])
+        self.assertIn("sem dados", avisos[0])
+
+    def test_missao_mista_fica_fora_inteira_nunca_pela_metade(self):
+        misto = "\n".join([CAB_MEDIDA,
+                           "Missão Mista;P1;9001;produto",
+                           "Missão Mista;ORIGEM_FICT;9002;origem"])
+        missoes, avisos, _ = gm.cruzar(base(misto), {(9001, "P1"): ("R1", False)}, ROTAS)
+        self.assertEqual(missoes, [])                           # meio número é número errado
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("Missão Mista", avisos[0])
+
+    def test_invariante_nao_acusa_a_missao_que_ficou_fora(self):
+        b = base(CSV_MEDIDA)
+        cobertura = {(9001, "P1"): ("R1", False)}
+        missoes, _, _ = gm.cruzar(b, cobertura, ROTAS)
+        self.assertEqual(gm.conferir_invariante(missoes, b, cobertura), [])
+
+    def test_arquivo_de_tres_colunas_nao_ganha_aviso_nenhum(self):
+        missoes, avisos, acima = gm.cruzar(base(), {(9001, "P1"): ("R1", False)}, ROTAS)
+        self.assertEqual(len(missoes), 2)
+        self.assertEqual((avisos, acima), ([], []))
 
 
 if __name__ == "__main__":

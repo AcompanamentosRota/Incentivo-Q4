@@ -258,7 +258,9 @@ mesmo significado.
   invariante que vale sempre é outro: `realizado` + `realizado_online` somados em **todas** as rotas = pares
   elegíveis cobertos no mês.
 - `base` (novo): contagens da base de elegíveis do mês — nome do arquivo, linhas lidas, pares que entraram, linhas
-  ignoradas e os motivos. `erro` preenchido = a base do mês **não foi publicada** ou não pôde ser lida; nesse caso
+  ignoradas e os motivos. `pares_origem` (novo, **opcional** — só aparece quando a base do mês tem par elegível
+  medido pela **origem do pedido**, e não por produto): quantos pares são desses. Base de três colunas (outubro e
+  novembro) sai exatamente como antes, sem o campo. `erro` preenchido = a base do mês **não foi publicada** ou não pôde ser lida; nesse caso
   `missoes` vem **vazio** e quem consome trata o pilar como "sem dados" — nunca 100%, nunca zero e nunca o número do
   mês anterior. **Nada do conteúdo da base é publicado:** nem código de cliente, nem código de produto, nem caminho
   de arquivo.

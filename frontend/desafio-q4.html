@@ -1127,8 +1127,8 @@ const CONFIG = {
     // de outubro ("Volume Individuais" da Segmentada = Volume Refri Single).
     // Coringas 4 e 5 de novembro iguais aos de outubro (informado pela Karen em 04/11/2026) e os de dezembro iguais
     // aos de novembro (informado pela Karen em 03/12/2026): os três meses do Q4 têm os mesmos 5 pilares em cada canal.
-    // Missões Guiadas: novembro tem meta e realizado (missoesConfig, abaixo); dezembro ainda não, e sem meta
-    // configurada o pilar fica "sem dados" e não pontua (nunca 100%).
+    // Missões Guiadas: novembro e dezembro têm meta e realizado (missoesConfig, abaixo). Mês sem meta
+    // configurada deixa o pilar "sem dados": não pontua e nunca assume 100%.
     { mes: 11, canal: 'Mista', pilares: [
       { nome: 'Volume Sabores', tipo: 'volume' }, { nome: 'Volume Retornáveis', tipo: 'volume' },
       { nome: 'Missões Guiadas', tipo: 'missao' }, { nome: 'Volume Sucos', tipo: 'volume' }, { nome: 'Volume Powerade', tipo: 'volume' } ] },
@@ -1147,13 +1147,17 @@ const CONFIG = {
   // mesa, com a meta acompanhando (metaPorRota × número de rotas que entram na soma, nunca a meta de uma rota).
   // Mês sem entrada aqui não tem meta configurada: o pilar fica "sem dados" e não pontua (nunca se assume 100%).
   // Outubro não entra: nele a missão é validada em 100% pelo motor (REGRAS.missaoValidadaMeses).
-  // Dezembro continua FORA de propósito (decisão da IM em 03/12/2026): a base do mês tem quatro missões, a meta por
-  // rota não foi decidida e uma delas ("Digital · pedido no BandToGo") é medida pela ORIGEM DO PEDIDO, não por
-  // cobertura de produto por cliente, que é o único cruzamento que o gerador sabe apurar. Sem entrada aqui o pilar
-  // fica "sem dados" e não pontua — visível em Regras > Dados e alertas; com entrada errada daria ZERO em silêncio.
+  // Dezembro (decisão da Karen informada em 03/12/2026): QUATRO missões e meta 18 por rota. As quatro andam
+  // juntas com o 18 — a meta foi dimensionada para elas, então três missões com meta 18 penalizariam toda rota
+  // com um número que parece certo. Uma delas ("Digital · pedido no BandToGo") é medida pela ORIGEM DO PEDIDO
+  // (ORIGEM_Pedido = 'B2B', o app Band ToGo), não por cobertura de produto; o gerador apura as duas medidas e,
+  // se a da origem faltar, não publica missão nenhuma do mês (o pilar fica "sem dados", nunca três de quatro).
+  // Os nomes são os da base de elegíveis e casam por normalizarTexto: o "·" é U+00B7 e precisa ser esse mesmo
+  // caractere, byte a byte, senão a missão desaparece em silêncio.
   // O admin troca isso pelo ajustes.json (campo `missoes`).
   missoesConfig: [
     { mes: 11, metaPorRota: 10, contam: ['Aumente A Família', 'Traga De Volta'] },
+    { mes: 12, metaPorRota: 18, contam: ['Traga de Volta', 'Aumente a Família', 'Mesa de Fim de Ano', 'Digital · pedido no BandToGo'] },
   ],
   // Nome do arquivo das missões quando o index.json não traz `arquivos.missoes`.
   missoesArquivo: 'missoes.json',

@@ -121,6 +121,16 @@ class ColMeta:
     # Atenção: um mesmo produto aparece em mais de um agrupador da meta (216 de 242 em nov/26), então o
     # agrupador NÃO pode entrar na chave dessa consulta — ele multiplicaria o par (cliente, produto).
     PRODUTO = "CD_PRODUTO_Produto"
+    # Origem do pedido (rótulo "Origem" no modelo, Edm.String). Entra SÓ na consulta da missão medida pela
+    # ORIGEM das Missões Guiadas (gerador/missoes.py), que não é apurada por cobertura de produto.
+    # Valores do mês, medidos em 08/12/2026 em dezembro pela chave da meta: 'Coke ToGo' (11.778 linhas),
+    # 'B2B' (5.926), 'Infocom' (2.577), 'Cokenet' (213), 'Attende' (15), 'EDI' (11) e 'Pedido Basis' (3).
+    # O valor do app Band ToGo é 'B2B' (confirmado pela Karen em 08/12/2026) e NUNCA se deduz pelo nome:
+    # 'Coke ToGo' era o outro candidato e daria 432 realizações em 172 rotas. Só o 'B2B' reconcilia com a
+    # planilha do Back Office do corte de 08/12 — 321 realizações em 154 rotas, os dois números exatos.
+    # Não confundir com FL_DIGITALIZADO_B2B_Clien (atributo do cliente), META_B2B (medida de meta) nem
+    # FONTE (o sistema de origem do registro).
+    ORIGEM = "ORIGEM_Pedido"
     DATA = "DATA_MOVIMENTO"
     FONTE = "FONTE"                                  # 'Basis', 'WF Online', 'Meta NEG'
     SITUACAO_PEDIDO = "SITUACAO_Pedido"              # 'Inc. e Exp.', 'Cancelado', 'Reprovado', 'Meta NEG'
