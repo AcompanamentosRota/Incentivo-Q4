@@ -399,10 +399,6 @@ class TestFormatoDaBaseDoMes(unittest.TestCase):
                 self.assertEqual(len([c for c in linha.split(";") if c.strip()]), 3)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # ---------------------------------------------------------------- coluna `medida` (opcional, dez/2026)
 # A missão "Digital · pedido no BandToGo" é medida pela ORIGEM DO PEDIDO (ORIGEM_Pedido, confirmada pela Karen
 # em 08/12/2026), não por cobertura de produto: o par elegível dela não tem código de produto. A coluna nova
@@ -523,3 +519,7 @@ class TestMissaoPorOrigemFicaForaDoDocumento(unittest.TestCase):
         missoes, avisos, acima = gm.cruzar(base(), {(9001, "P1"): ("R1", False)}, ROTAS)
         self.assertEqual(len(missoes), 2)
         self.assertEqual((avisos, acima), ([], []))
+
+
+if __name__ == "__main__":
+    unittest.main()

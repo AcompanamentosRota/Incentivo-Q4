@@ -176,6 +176,11 @@ def _missoes(cons, dados, ajustes, rota: str | None, log, pasta_base=None, anome
         parte das missões é PIOR que a ausência dele: a ausência o painel já sabe tratar ("indisponível",
         acumulado provisório, sem pontuar), um zero ele mostraria como resultado.
 
+    Mês cuja base tem par elegível medido pela ORIGEM do pedido (a missão Digital de dezembro/2026) precisa das
+    DUAS coberturas. Se a da origem não vier, NADA é publicado — nem as missões por produto: o painel somaria
+    três missões de quatro contra a meta das quatro e o número pareceria certo. Sem documento o pilar fica
+    "sem dados", não pontua e o mês soma só os pilares de volume (etapa 36).
+
     Devolve (documento, avisos). Documento None = nada a gravar: no mês da rodada fica o missoes.json anterior;
     num mês em prévia fica o bloco que o snapshot já tem. No mês da rodada, base ausente ou ilegível dá um
     documento SEM missões, com a razão — o pilar fica "sem dados" no painel e nunca herda o número do mês
@@ -201,17 +206,29 @@ def _missoes(cons, dados, ajustes, rota: str | None, log, pasta_base=None, anome
         avisos.append(f"Missões Guiadas de {anomes}: cobertura por cliente x produto indisponível no modelo; "
                       f"fica o {'bloco do snapshot' if passado else 'missoes.json'} anterior")
         return None, avisos
-    if passado and not cobertura:
-        return None, [f"Missões Guiadas de {anomes}: a cobertura por cliente x produto do mês veio vazia "
-                      f"({len(base.pares)} par(es) elegível(is) na base); o bloco do snapshot daquele mês não "
-                      "foi refeito"]
-    missoes, avisos_cruz, acima = gm.cruzar(base, cobertura, {c.pv: c.rota for c in dados.clientes})
-    avisos += avisos_cruz + gm.conferir_invariante(missoes, base, cobertura)
+    cob_origem = None
+    if base.origens:
+        cob_origem = fontes.carregar_cobertura_origem(
+            cons, anomes, base.valores_origem, {c for _, _, c in base.origens}, rota)
+        if cob_origem is None:
+            # a missão medida pela origem não sai pela cobertura de produto: sem ela, nada é publicado
+            avisos.append(f"Missões Guiadas de {anomes}: a positivação por origem do pedido está indisponível no "
+                          f"modelo e {len(base.missoes_por_origem)} missão(ões) é(são) medida(s) por ela; nenhuma "
+                          "missão do mês foi publicada e o pilar fica \"sem dados\" (nunca parte das missões)")
+            return None, avisos
+    if passado and (not cobertura or (base.origens and not cob_origem)):
+        return None, [f"Missões Guiadas de {anomes}: a cobertura do mês veio vazia ({len(base.pares)} par(es) "
+                      f"por produto e {len(base.origens)} por origem na base); o bloco do snapshot daquele mês "
+                      "não foi refeito"]
+    missoes, avisos_cruz, acima = gm.cruzar(base, cobertura, {c.pv: c.rota for c in dados.clientes}, cob_origem)
+    avisos += (avisos_cruz + gm.conferir_invariante(missoes, base, cobertura, cob_origem)
+               + gm.conferir_invariante_origem(missoes, base, cob_origem))
     comparacao = gm.comparar(missoes, progresso, mapeamento.OBJ_MISSOES)
     avisos += gm.avisos_da_comparacao(comparacao)
-    log.info("Missões Guiadas (cruzamento) de %s: base %s com %d par(es) em %d produto(s); %d missão(ões), "
-             "%d realização(ões) e %d online", anomes, base.arquivo, len(base.pares), len(base.produtos),
-             len(missoes), sum(m["realizado"] for m in missoes), sum(m["realizado_online"] for m in missoes))
+    log.info("Missões Guiadas (cruzamento) de %s: base %s com %d par(es) em %d produto(s) e %d par(es) por "
+             "origem; %d missão(ões), %d realização(ões) e %d online", anomes, base.arquivo, len(base.pares),
+             len(base.produtos), len(base.origens), len(missoes),
+             sum(m["realizado"] for m in missoes), sum(m["realizado_online"] for m in missoes))
     if base.ignoradas:
         log.warning("Aviso: Missões Guiadas: %d linha(s) da base ignorada(s): %s", base.total_ignoradas,
                     ", ".join(f"{k} ({v})" for k, v in sorted(base.ignoradas.items())))

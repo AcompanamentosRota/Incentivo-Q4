@@ -13,6 +13,11 @@ const cfgSemCoringas = (meses, canais = ['Mista', 'Segmentada']) => {
   return cfg;
 };
 
+// Mês SEM meta de missões: desde a etapa 37 os TRÊS meses do Q4 têm entrada em `missoesConfig` (dezembro entrou com
+// meta 18 e quatro missões), então a cobaia do "mês sem meta" também é SINTÉTICA — nunca o dezembro do CONFIG real.
+const semMetaDoMes = (cfg, mes) =>
+  Object.assign({}, cfg, { missoesConfig: (cfg.missoesConfig || []).filter((c) => c.mes !== mes) });
+
 // ── fixtures: base embutida (só o canal importa) e uma API com uma gerência ──
 const BASE = {
   meta: { mes: 10, ano: 2026, corte: '25/10/2026 10:29', corteSeg: '25/10/2026 13:11', fonte: 'SAP Analytics Cloud',
@@ -2092,17 +2097,16 @@ test('admin resumo: pilares do mês — 5 pilares nos dois canais e a fonte das 
   // novembro tem meta por rota desde 10/11/2026 (missoesConfig): o pilar exige meta e tem fonte
   const nov = A15.estadoPilaresMes(C, 11, [10]);
   assert.deepEqual([nov.ok, nov.configurado, nov.exigeMeta, nov.missaoSemFonte], [true, true, true, false]);
-  // dezembro tem os 5 pilares desde 03/12/2026 (etapa 35), mas segue SEM meta de missões: configurado e `ok` false
+  // dezembro tem os 5 pilares desde 03/12/2026 (etapa 35) e meta de missões desde a etapa 37: com fonte e `ok`
   const dez = A15.estadoPilaresMes(C, 12, [10]);
-  assert.deepEqual([dez.configurado, dez.exigeMeta, dez.missaoSemFonte, dez.ok], [true, true, true, false]);
+  assert.deepEqual([dez.configurado, dez.exigeMeta, dez.missaoSemFonte, dez.ok], [true, true, false, true]);
   assert.deepEqual(dez.canais.map((c) => [c.canal, c.n, c.ok]), [['Mista', 5, true], ['Segmentada', 5, true]]);
   // mês sintético só com os pilares 1 a 3: continua "não configurado"
   const incompleto = A15.estadoPilaresMes(cfgSemCoringas([12]), 12, [10]);
   assert.equal(incompleto.configurado, false);
   assert.deepEqual(incompleto.canais.map((c) => [c.canal, c.n, c.ok]), [['Mista', 3, false], ['Segmentada', 3, false]]);
-  // mês sem meta configurada (como dezembro): o pilar volta a ficar "sem dados" — nunca se assume 100%
-  const semMeta = Object.assign({}, C, { missoesConfig: [] });
-  const novSemMeta = A15.estadoPilaresMes(semMeta, 11, [10]);
+  // mês sem meta configurada (cobaia sintética: nenhum mês do Q4 é mais assim): o pilar fica "sem dados" — nunca 100%
+  const novSemMeta = A15.estadoPilaresMes(semMetaDoMes(C, 11), 11, [10]);
   assert.deepEqual([novSemMeta.ok, novSemMeta.exigeMeta, novSemMeta.missaoSemFonte], [false, true, true]);
 });
 
@@ -2217,14 +2221,14 @@ test('admin pilares do mês: etiqueta Fixo, Coringa ou "Validada em 100%"; mês 
   const nov = A15.pilaresDoTopico(C, 11, 'Mista', [10]);
   assert.deepEqual(nov.find((l) => l.nome === 'Missões Guiadas'), { n: 3, nome: 'Missões Guiadas', tipo: 'missao', coringa: false, etiqueta: 'Fixo', semFonte: false });
   assert.equal(nov.filter((l) => l.semFonte).length, 0); // novembro tem meta por rota (10/11/2026)
-  // mês sem meta configurada: o pilar fica "sem dados"
-  const semMeta = A15.pilaresDoTopico(Object.assign({}, C, { missoesConfig: [] }), 11, 'Mista', [10]);
+  // mês sem meta configurada (cobaia sintética): o pilar fica "sem dados"
+  const semMeta = A15.pilaresDoTopico(semMetaDoMes(C, 11), 11, 'Mista', [10]);
   assert.equal(semMeta.find((l) => l.nome === 'Missões Guiadas').semFonte, true);
-  // dezembro tem os 5 pilares desde 03/12/2026: os coringas 4 e 5 têm nome, e Missões Guiadas fica "sem dados"
+  // dezembro tem os 5 pilares desde 03/12/2026 e meta de missões desde a etapa 37: nenhum pilar sem fonte
   const dez = A15.pilaresDoTopico(C, 12, 'Mista', [10]);
   assert.deepEqual(dez.map((l) => l.nome === null), [false, false, false, false, false]);
   assert.deepEqual(dez.slice(3).map((l) => l.etiqueta), ['Coringa', 'Coringa']);
-  assert.equal(dez.find((l) => l.nome === 'Missões Guiadas').semFonte, true);
+  assert.equal(dez.find((l) => l.nome === 'Missões Guiadas').semFonte, false);
   // mês sintético só com os pilares 1 a 3: os coringas 4 e 5 aparecem vazios, com a etiqueta Coringa
   const incompletoDez = A15.pilaresDoTopico(cfgSemCoringas([12]), 12, 'Mista', [10]);
   assert.deepEqual(incompletoDez.map((l) => l.nome === null), [false, false, false, true, true]);
@@ -2325,16 +2329,23 @@ test('missões: missão que não está no arquivo entra em naoEncontradas; nenhu
     assert.equal(AM.fonteDasMissoes(CONFIG, 11, m), null, JSON.stringify(m));
 });
 
-test('missões: a configuração do mês manda — novembro tem meta 10 por rota e duas missões; outubro e dezembro não têm meta', () => {
+test('missões: a configuração do mês manda — novembro tem meta 10 e duas missões; dezembro, 18 e quatro; outubro não tem meta', () => {
   assert.deepEqual(AM.missoesDoMes(CONFIG, 11), { mes: 11, metaPorRota: 10, contam: ['Aumente A Família', 'Traga De Volta'] });
   assert.equal(AM.missoesDoMes(CONFIG, 10), null);  // outubro entra validada em 100% pelo motor
-  assert.equal(AM.missoesDoMes(CONFIG, 12), null);  // dezembro ainda não foi decidido
+  // dezembro (etapa 37): meta 18 por rota e as QUATRO missões da base do mês — as quatro andam juntas com o 18
+  const dez = AM.missoesDoMes(CONFIG, 12);
+  assert.deepEqual([dez.mes, dez.metaPorRota, dez.contam.length], [12, 18, 4]);
+  // os nomes casam com a base por normalização; o '·' é escrito aqui pelo código do caractere (U+00B7), nunca colado
+  const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+  assert.deepEqual(dez.contam.map(norm).sort(), ['AUMENTE A FAMILIA', 'DIGITAL \u00B7 PEDIDO NO BANDTOGO',
+                                                 'MESA DE FIM DE ANO', 'TRAGA DE VOLTA']);
   // meta zero ou negativa, lista vazia ou campo ausente: mês sem meta configurada (nunca calcula pela metade)
   for (const c of [{ mes: 11 }, { mes: 11, metaPorRota: 0, contam: ['X'] }, { mes: 11, metaPorRota: -1, contam: ['X'] },
                    { mes: 11, metaPorRota: 10 }, { mes: 11, metaPorRota: 10, contam: [] }])
     assert.equal(AM.missoesDoMes({ missoesConfig: [c] }, 11), null, JSON.stringify(c));
-  // semFonte é por mês: só o mês com meta configurada deixa de ficar "sem dados"
-  assert.deepEqual([AM.semFonte(CONFIG, AM.PILAR_MISSAO, 11), AM.semFonte(CONFIG, AM.PILAR_MISSAO, 12)], [false, true]);
+  // semFonte é por mês: só o mês com meta configurada deixa de ficar "sem dados" (a cobaia sem meta é sintética)
+  assert.deepEqual([AM.semFonte(CONFIG, AM.PILAR_MISSAO, 11), AM.semFonte(CONFIG, AM.PILAR_MISSAO, 12)], [false, false]);
+  assert.equal(AM.semFonte(semMetaDoMes(CONFIG, 12), AM.PILAR_MISSAO, 12), true);
   assert.equal(AM.semFonte(CONFIG, 'Volume Sabores', 11), false);
 });
 
@@ -2374,6 +2385,76 @@ test('missões: meta do SV = meta por rota × as rotas que entram na soma (nunca
     [20, 15, '75,0%']);                                                               // 2 rotas: 10 × 2 e 12 + 3
 });
 
+// Dezembro (etapa 37): QUATRO missões e meta 18 por rota. Nomes fictícios; a quinta do arquivo não conta. Para o
+// painel a missão medida pela origem do pedido é mais uma linha do missoes.json — a diferença mora no gerador.
+const MISSOES_DEZ_TESTE = ['Missão Família', 'Traga Alguém', 'Mesa Fictícia', 'Pedido No App'];
+const MISSOES_DEZ = { anomes: '202612', fonte: 'cobertura', missoes: [
+  { codigo: '901', nome: 'Missão Família', rotas: { P1: 6, P2: 7, P3: 2 } },
+  { codigo: '902', nome: 'Traga Alguém', rotas: { P1: 5, P2: 4, P3: 1 } },
+  { codigo: '903', nome: 'Mesa Fictícia', rotas: { P1: 4, P2: 3, P3: 0 } },
+  { codigo: '904', nome: 'Pedido No App', rotas: { P1: 3, P2: 2 }, rotas_online: { P3: 1 } },
+  { codigo: '905', nome: 'Combo Da Semana', rotas: { P1: 50, P2: 50, P3: 50 } },   // não conta
+] };
+const cfgDezPx = (metaPorRota = 18, contam = MISSOES_DEZ_TESTE) => {
+  const cfg = JSON.parse(JSON.stringify(CONFIG));
+  cfg.missoesConfig = [{ mes: 12, metaPorRota, contam: contam.slice() }];
+  return cfg;
+};
+const apiDezPx = (missoes = MISSOES_DEZ) => ({ ...apiPx('202612', 'Dezembro/26', [OUT_PX, NOV_PX]), 'missoes.json': missoes });
+const somaDeTeste = (rota, quantas = 4) => MISSOES_DEZ.missoes.slice(0, quantas)
+  .reduce((s, m) => s + ((m.rotas || {})[rota] || 0), 0);
+
+test('missões de dezembro: as quatro missões somam no realizado da rota e a meta é 18 (as duas vêm da configuração)', async () => {
+  const cfg = cfgDezPx();
+  const { d, res } = await calcularPx(cfg, apiDezPx());
+  const mg = (id) => pessoaDe(res, id).pilares.find((p) => p.nome === 'Missões Guiadas');
+  // o realizado é a soma das QUATRO que contam; a quinta do arquivo fica fora (se entrasse, P1 teria 68)
+  assert.deepEqual([mg('P1').meta, mg('P1').real, mg('P1').pctTexto, mg('P1').pontos], [18, 18, '100,0%', 3]);
+  assert.equal(mg('P1').real, somaDeTeste('P1'));
+  assert.deepEqual([mg('P2').meta, mg('P2').real, mg('P2').pontos], [18, somaDeTeste('P2'), 0]); // 16 de 18: 88,9%
+  assert.equal(mg('P2').pctTexto, '88,8%');                                    // truncado, nunca arredondado
+  // a meta e as missões não estão escritas na lógica: trocar a configuração troca os dois
+  const outra = await calcularPx(cfgDezPx(20, MISSOES_DEZ_TESTE.slice(0, 2)), apiDezPx());
+  const mgOutra = pessoaDe(outra.res, 'P1').pilares.find((p) => p.nome === 'Missões Guiadas');
+  assert.deepEqual([mgOutra.meta, mgOutra.real], [20, somaDeTeste('P1', 2)]);
+  // Online (hoje) entra como em qualquer pilar: % = (Real + Online) ÷ Meta
+  assert.deepEqual([mg('P3').real, mg('P3').online, mg('P3').pctTexto], [3, 1, '22,2%']);
+  const est = AM.estadoMissoes(d, cfg, 12);
+  assert.deepEqual([est.ok, est.metaPorRota, est.comDado, est.semDado], [true, 18, 3, []]);
+  assert.deepEqual(est.encontradas.map((m) => m.nome), MISSOES_DEZ_TESTE);
+  assert.deepEqual([est.naoEncontradas, est.temOnline], [[], true]);
+  assert.deepEqual(M.conferir(res), []);
+});
+
+test('missões de dezembro: a meta acompanha a soma — 18 × rotas no SV, na gerência e no Total Band', async () => {
+  const cfg = cfgDezPx();
+  const { res } = await calcularPx(cfg, apiDezPx());
+  const mg = (id) => pessoaDe(res, id).pilares.find((p) => p.nome === 'Missões Guiadas');
+  // SV: 18 × rotas da mesa, nunca 18 fixo num nível acima
+  assert.deepEqual([mg('Sv. Px.1#Mista').meta, mg('Sv. Px.1#Mista').real], [18, somaDeTeste('P1')]);
+  const sv2 = mg('Sv. Px.2#Segmentada');
+  assert.deepEqual([sv2.meta, sv2.real, sv2.online], [36, somaDeTeste('P2') + somaDeTeste('P3'), 1]);
+  assert.equal(sv2.pctTexto, '55,5%');                                         // 20 de 36, truncado
+  // gerência e Total Band: a mesma conta, somada das rotas (missoesEstrat; a API não publica o pilar nos totais)
+  const arq = Object.assign({}, MISSOES_DEZ, { anomes: '202612',
+    missoes: MISSOES_DEZ.missoes.slice(0, 4).map((m) => ({ ...m, rotas: Object.fromEntries(MG_ROTAS.map((r) => [r.rota, 1])) })) });
+  const e = missoesEstrat(MG_DADOS(arq, 12), cfg, 12);
+  assert.deepEqual([e.estado, e.rotas, e.total.meta, e.total.real], ['ok', 12, 18 * 12, 4 * 12]);
+  for (const gc of MG_GCS) assert.equal(e.linhas[gc].meta, 18 * 4, gc);        // 4 rotas por gerência
+  assert.deepEqual([e.conferencia.ok, e.conferencia.esperado], [true, 18 * 12]);
+});
+
+test('missões: nome configurado que não está no arquivo entra em aviso, nunca em silêncio', async () => {
+  const cfg = cfgDezPx(18, MISSOES_DEZ_TESTE.slice(0, 3).concat('Nome Que Mudou'));
+  const { d, res } = await calcularPx(cfg, apiDezPx());
+  const mg = pessoaDe(res, 'P1').pilares.find((p) => p.nome === 'Missões Guiadas');
+  assert.deepEqual([mg.meta, mg.real], [18, somaDeTeste('P1', 3)]);            // as três encontradas somam
+  const est = AM.estadoMissoes(d, cfg, 12);
+  assert.deepEqual(est.naoEncontradas, ['Nome Que Mudou']);
+  assert.deepEqual(est.encontradas.map((m) => m.nome), MISSOES_DEZ_TESTE.slice(0, 3));
+  assert.equal(est.ok, true);   // o pilar continua pontuando com as que existem, e a que falta aparece na tela
+});
+
 test('missões: rotas do arquivo que não existem no cadastro (EVI, EVM e EVS) são ignoradas e aparecem no alerta', async () => {
   const cfg = cfgMissoesPx(JSON.parse(JSON.stringify(CONFIG)));
   const { d, res } = await calcularPx(cfg, apiMissoesPx(ARQ_MIS));
@@ -2384,7 +2465,7 @@ test('missões: rotas do arquivo que não existem no cadastro (EVI, EVM e EVS) s
   assert.deepEqual(est.encontradas.map((m) => m.nome), ['Missão Família', 'Traga Alguém']);
 });
 
-test('missões: outubro continua validada em 100% (3 pontos) e dezembro sem meta continua "sem dados"', async () => {
+test('missões: outubro continua validada em 100% (3 pontos); mês com coringas e sem meta de missões fica "sem dados"', async () => {
   // outubro: o motor valida em 100% e o arquivo das missões não é nem lido
   const lidos = [];
   const { res } = await comApi({ ...apiPx(...OUT_PX, []), 'missoes.json': ARQ_MIS }, async () => {
@@ -2396,8 +2477,9 @@ test('missões: outubro continua validada em 100% (3 pontos) e dezembro sem meta
   const mgOut = pessoaDe(res, 'P1').pilares.find((p) => p.nome === 'Missões Guiadas');
   assert.deepEqual([mgOut.validada, mgOut.pctTexto, mgOut.pontos], [true, '100,0%', 3]);
   assert.equal(lidos.some((u) => u.includes('missoes.json')), false);
-  // dezembro com os coringas definidos, mas sem meta de missões: "sem dados", 0 pontos e nunca 100%
-  const dez = cfgComCoringas([12]);
+  // mês com os coringas definidos e SEM meta de missões: "sem dados", 0 pontos e nunca 100%. A cobaia é sintética:
+  // dezembro passou a ter meta (18) e as quatro missões na etapa 37.
+  const dez = semMetaDoMes(cfgComCoringas([12]), 12);
   assert.equal(AM.missoesDoMes(dez, 12), null);
   const { res: resDez } = await calcularPx(dez, { ...apiPx('202612', 'Dezembro/26', [OUT_PX, NOV_PX]), 'missoes.json': ARQ_MIS });
   const mgDez = pessoaDe(resDez, 'P1').pilares.find((p) => p.nome === 'Missões Guiadas');
@@ -2443,7 +2525,9 @@ test('missões: o admin troca a meta e as missões pelo ajustes.json (nada fixo 
   const cfg = JSON.parse(JSON.stringify(CONFIG));
   aplicarAjustes(aj, cfg, {});
   assert.deepEqual(AM.missoesDoMes(cfg, 11), { mes: 11, metaPorRota: 12, contam: ['Missão Família'] });
-  assert.equal(AM.missoesDoMes(cfg, 12), null); // mês sem ajuste e sem configuração continua sem meta
+  // mês sem ajuste segue com a configuração do painel (dezembro: meta 18 e as quatro missões, etapa 37)
+  assert.equal(AM.missoesDoMes(cfg, 12).metaPorRota, 18);
+  assert.equal(AM.missoesDoMes(semMetaDoMes(cfg, 12), 12), null); // sem ajuste e sem configuração: sem meta
   // o ajuste aparece na lista de alterações para publicar, no tópico Pilares do mês
   const itens = AM.itensDosAjustes(aj);
   assert.deepEqual(itens['missoes:11'], { metaPorRota: 12, contam: ['Missão Família'] });
@@ -3148,8 +3232,9 @@ test('Estratégicos/Missões: outubro entra validado em 100% e não depende do a
 });
 
 test('Estratégicos/Missões: mês sem missoesConfig fica "sem dados"; missoes.json de outro mês fica "indisponível"', () => {
-  // dezembro ainda não tem meta configurada: "sem dados" — não pontua, nunca 100% nem zero
-  const dez = missoesEstrat(MG_DADOS(MG_ARQUIVO(MG_REAL), 12), CONFIG, 12);
+  // mês sem meta configurada (cobaia sintética: dezembro tem meta desde a etapa 37): "sem dados" — não pontua,
+  // nunca 100% nem zero
+  const dez = missoesEstrat(MG_DADOS(MG_ARQUIVO(MG_REAL), 12), semMetaDoMes(CONFIG, 12), 12);
   assert.equal(dez.estado, 'sem dados');
   assert.deepEqual([dez.total.meta, dez.total.real], [null, null]);
   // novembro com o arquivo de dezembro: nunca se usa dado de outro mês
@@ -3242,8 +3327,9 @@ test('pontos da Band: Missões indisponível ou sem meta vira "–" e deixa o m�
   // o mês soma só os pilares que pontuaram: o indisponível NÃO vira zero somado
   const semMg = pontosBand(dadosEstMis(outro), ITENS_EST, CONFIG).meses.find((m) => m.corrente);
   assert.equal(nov.pontos, semMg.pontos);
-  // (b) mês sem meta configurada (dezembro): "sem dados", mesmo tratamento
-  const dez = pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL), 12), ITENS_MG, CONFIG).meses.find((m) => m.mes === 12);
+  // (b) mês sem meta configurada: "sem dados", mesmo tratamento (cobaia sintética — dezembro tem meta na etapa 37)
+  const dez = pontosBand(dadosEstMis(MG_ARQUIVO(MG_REAL), 12), ITENS_MG, semMetaDoMes(CONFIG, 12))
+    .meses.find((m) => m.mes === 12);
   const mgDez = dez.pilares[dez.pilares.length - 1];
   assert.deepEqual([mgDez.pontos, mgDez.estado], [null, 'sem dados']);
   assert.equal(dez.incompleto, true);

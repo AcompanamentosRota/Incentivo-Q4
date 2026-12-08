@@ -134,13 +134,13 @@ não vale premiação — seção 5) e, desde 30/11/2026, o pilar **Missões Gui
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 239 testes (58 do motor, 181 do adaptador); precisa de Node 18+
+# testes do painel — 242 testes (58 do motor, 184 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
-# testes do back-end — 260 testes, sem rede (Datasphere falso e simulado)
+# testes do back-end — 303 testes, sem rede (Datasphere falso e simulado)
 cd backend && python -m unittest discover -s tests -t .
 
 # Real do Total Band da API x Real do SAC (só leitura; relatório em saida/descoberta/)
@@ -205,7 +205,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.7, 07/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.8, 08/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -229,9 +229,10 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   (é por isso que o campo publicado se chama `elegiveis_rota_cliente`). O invariante que vale sempre, e que o
   gerador confere: realizado + online somados em **todas** as rotas = pares elegíveis cobertos no mês. A meta e a lista de missões ficam em `CONFIG.missoesConfig`
   (adaptador), trocáveis pelo `ajustes.json` → `missoes`: **nada fixo na lógica nem na tela**. O pilar continua
-  `tipo: 'missao'` e o cálculo é o do motor, como em qualquer pilar. **Dezembro** ainda não tem meta: sem meta
-  configurada, sem o arquivo ou sem nenhuma das missões nele, o pilar fica "sem dados", não pontua e o painel avisa
-  em Regras > Dados e alertas — nunca se assume 100% nem zero. Rota que não aparece no arquivo fica com realizado
+  `tipo: 'missao'` e o cálculo é o do motor, como em qualquer pilar. **Dezembro** tem **quatro** missões e meta **18** por rota
+  desde 08/12/2026 (etapa 37, seção 7), com a Digital medida pela **origem do pedido**. Mês sem meta configurada, sem
+  o arquivo ou sem nenhuma das missões nele fica "sem dados": o pilar não pontua e o painel avisa em
+  Regras > Dados e alertas — nunca se assume 100% nem zero. Rota que não aparece no arquivo fica com realizado
   nulo ("sem dados" para ela); `EVI`, `EVM` e `EVS` existem no arquivo e não no cadastro da API: são ignoradas e
   listadas no alerta. O arquivo **não filtra por data**: escolher as missões do mês é o que define o mês.
   **Troca de produto por falta na empresa (25/11/2026, informada pela Karen; documento de regras v4.2, seção 4):**
@@ -667,22 +668,26 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   Para testar sem pôr o arquivo no repositório: `python scripts/gerar.py --base-missoes <pasta> --saida <fora>`.
 - **Missões Guiadas** deixa de ser validada em 100% a partir de novembro. A fonte de **novembro** está definida
   desde 10/11/2026 (`CONFIG.missoesConfig` + `api/v1/missoes.json`; seção 5), então o mês volta a ter os 5 pilares
-  valendo. **Dezembro: a decisão veio, e o pilar continua FORA do `missoesConfig` até a Digital ser apurável
-  (etapa 37).** A base do mês tem **quatro** missões ("Traga de Volta", "Aumente a Família", "Digital · pedido no
-  BandToGo" e "Mesa de Fim de Ano", 35 tarefas por rota) e **as quatro contam**, com **meta 18 por rota** (decisão
-  da Karen informada em 03/12/2026; SV, gerência e Band somam as rotas que entram — 18 × nº de rotas, nunca 18 fixo
-  num nível acima). A missão **Digital não é medida por cobertura de produto**, e sim pela **origem do pedido**: a
-  coluna é **`ORIGEM_Pedido`** do `AM_FAT_BND_ANALISE_META` (Edm.String, rótulo "Origem"; valores no modelo em
-  08/12/2026: `Attende`, `B2B`, `Coke ToGo`, `Cokenet`, `EDI`, `Infocom`, `Pedido Basis`) e o valor do Band ToGo é
-  **`B2B`** (confirmado pela Karen em 08/12/2026 — `Coke ToGo` era o outro candidato e dava quase o dobro, então
-  **nunca se deduz esse valor**). Não confunda com `FL_DIGITALIZADO_B2B_Clien`, que é atributo do cliente, nem com
-  `META_B2B`, que é medida de meta, nem com `FONTE`, que é o sistema. O formato do CSV **já comporta** a missão sem
-  produto, pela 4ª coluna `medida` (etapa 37, abaixo). **Falta** a consulta da origem no gerador e a base de
-  dezembro na `main`: enquanto faltarem, a entrada do mês **não entra** no `missoesConfig` — as quatro missões e o
-  18 **andam juntos** (configurar três missões com meta 18 penalizaria toda rota com um número que parece certo), o
-  pilar fica "sem dados", não pontua, e o teto do mês vem dos 4 pilares de volume do canal (20 pontos), nunca de
-  100% assumido. Quando as duas peças entrarem, acrescente `{ mes: 12, metaPorRota: 18, contam: [as quatro] }`,
-  rode o `build.py` e comite o HTML.
+  valendo. **Dezembro pontua desde 08/12/2026 (etapa 37).** A base do mês tem **quatro** missões ("Traga de Volta",
+  "Aumente a Família", "Digital · pedido no BandToGo" e "Mesa de Fim de Ano"; 7.035 pares elegíveis, 6.157 clientes
+  distintos, 29 a 41 pares elegíveis por rota — mediana 35 —, as **201 rotas com canal** alcançadas) e **as quatro
+  contam**, com **meta 18 por rota** (decisão da Karen informada em 03/12/2026; SV, gerência e Band somam as rotas que
+  entram — 18 × nº de rotas, nunca 18 fixo num nível acima; no Total Band, 201 × 18 = **3.618**). As quatro missões e
+  o 18 **andam juntos**: configurar três com meta 18 penalizaria toda rota com um número que parece certo, então é
+  tudo ou "sem dados" — e o gerador é tudo-ou-nada (abaixo). A missão **Digital não é medida por cobertura de produto**, e
+  sim pela **origem do pedido**: a coluna é **`ORIGEM_Pedido`** do `AM_FAT_BND_ANALISE_META` (Edm.String, rótulo
+  "Origem"; valores no modelo em 08/12/2026: `Attende`, `B2B`, `Coke ToGo`, `Cokenet`, `EDI`, `Infocom`,
+  `Pedido Basis`) e o valor do Band ToGo é **`B2B`**, confirmado **por reconciliação** com a planilha do Back Office
+  (corte da manhã de 08/12/2026: **321 realizações em 154 rotas**, os dois números exatos) — `Coke ToGo` daria 432 em
+  172 rotas, então **nunca se deduz esse valor pelo nome**. Não confunda com `FL_DIGITALIZADO_B2B_Clien`, que é
+  atributo do cliente, nem com `META_B2B`, que é medida de meta, nem com `FONTE`, que é o sistema. A missão vale
+  quando o cliente elegível tem **qualquer positivação no mês** com aquela origem, contado **uma vez só** (Real até
+  ontem e Online de hoje disjuntos), e tem **invariante próprio** (`missoes.conferir_invariante_origem`): realizado
+  + online de todas as rotas = clientes elegíveis **distintos** cobertos com a origem, e nenhum cliente com duas
+  origens na mesma missão. A consulta é `fontes.carregar_cobertura_origem` — estreita (4 colunas), filtrada pelos
+  **valores de origem** e com os elegíveis recortados em Python, numa chamada só. ⚠️ A Digital tem elegível em
+  **189 das 201 rotas**: nas outras 12 nenhum cliente da rota entrou na missão, e a meta continua 18 (os elegíveis
+  nunca são denominador).
 - **A 4ª coluna `medida` da base de elegíveis (07/12/2026→08/12/2026, etapa 37):** `missao;cod_produto;cod_cliente`
   ganhou **`medida`**, **opcional**, porque o par elegível da Digital não tem código de produto. Cabeçalho **sem** a
   coluna, ou célula vazia, vale `produto`: outubro e novembro continuam lidos **byte a byte** como antes (o
@@ -692,9 +697,12 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   outro valor **derruba a linha** com motivo próprio: a medida nunca é adivinhada. Coluna nova e **não** valor
   sentinela de propósito — um sentinela dentro de `cod_produto` dividiria namespace com código de produto de
   verdade, e um código digitado errado viraria par da Digital (ou o contrário) sem o leitor ter como recusar nada.
-  Enquanto a consulta da origem não existir, missão com par por origem fica **fora do documento**, com aviso
-  (`missoes.cruzar`), inteira mesmo se também tiver par por produto: o pilar fica "sem dados", que o painel já
-  trata, e **meio número é número errado**. O bloco publicado ganha `base.pares_origem` **só** quando a base tem
+  **Tudo-ou-nada do gerador (etapa 37, parte 2):** mês cuja base tem par por origem precisa das **duas**
+  coberturas. Se a da origem não vier (coluna ausente do modelo), `_missoes` **não publica nada** — nem as missões
+  por produto —, porque o painel somaria três missões de quatro contra a meta das quatro e o número pareceria
+  certo; sem documento o pilar fica "sem dados", que o painel já trata. Missão com par por origem sem a cobertura
+  dela fica **fora do documento**, com aviso (`missoes.cruzar`), inteira mesmo se também tiver par por produto:
+  **meio número é número errado**. O bloco publicado ganha `base.pares_origem` **só** quando a base tem
   par por origem (API.md, por acréscimo).
 - **Missões Guiadas de um mês FECHADO vêm do snapshot (04/12/2026, etapa 36, decisão informada pela IM; documento de
   regras v4.6, seções 4 e 8; pendência 6 resolvida):** o `missoes.json` é de **um mês só** e não congela com o
@@ -815,9 +823,9 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 239 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 242 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
-4. `cd backend && python -m unittest discover -s tests -t .` — 260 passando.
+4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
 6. O diff **não** contém `api/v1/` nem `frontend/ajustes.json` (exceção: PR que muda de propósito a chave `campari`,
    e só ela mais o `atualizado_em`).

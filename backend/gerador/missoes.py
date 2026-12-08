@@ -35,8 +35,11 @@ Coluna nova e não valor sentinela de propósito: um sentinela dentro de `cod_pr
 código de produto de verdade, e um código digitado errado viraria par da Digital (ou o contrário) sem o leitor
 ter como recusar nada — e recusar o ambíguo em vez de adivinhar é justamente o trabalho dele.
 
-Enquanto a consulta da origem não existir, missão com par elegível por origem fica FORA do documento, com
-aviso (`cruzar`): o pilar fica "sem dados", que o painel já sabe tratar. Um zero seria pior que a ausência.
+A missão por origem é apurada por `fontes.carregar_cobertura_origem` (ORIGEM_Pedido = 'B2B' no app Band ToGo)
+e entra no cruzamento pelo mesmo caminho dos pares por produto, com o valor da origem no lugar do código. Se a
+rodada NÃO tiver essa cobertura, a missão fica FORA do documento, inteira e com aviso (`cruzar`), e quem chama
+não publica missão nenhuma do mês: o pilar fica "sem dados", que o painel já sabe tratar. Um zero — ou três
+missões de quatro somadas contra a meta das quatro — seria pior que a ausência.
 
 Sem a base do mês o pilar fica "sem dados" (P6): não pontua, não vira zero e não repete o número do mês
 anterior. O gerador grava um `missoes.json` sem missões, com a razão, e o painel avisa.
@@ -215,11 +218,15 @@ def carregar_base(anomes: str, pasta: Path | None = None, contam: list[str] | No
 # Cruzamento
 # ---------------------------------------------------------------------------
 def cruzar(base: Base, cobertura: dict[tuple[int, str], tuple[str, bool]],
-           rota_do_cliente: dict[int, str]) -> tuple[list[dict], list[str], list[dict]]:
+           rota_do_cliente: dict[int, str],
+           cobertura_origem: dict[tuple[int, str], tuple[str, bool]] | None = None,
+           ) -> tuple[list[dict], list[str], list[dict]]:
     """Cruza a base com a cobertura do mês. Função pura.
 
     `cobertura`: {(cliente, código do produto): (rota da META, coberto só hoje?)} — de
     fontes.carregar_cobertura_missoes. Um par aparece UMA vez: ou no realizado (até ontem) ou no online (hoje).
+    `cobertura_origem`: o mesmo, com o VALOR DA ORIGEM do pedido no lugar do produto (de
+    fontes.carregar_cobertura_origem), para os pares de `Base.origens`. None = a rodada não apura a origem.
     `rota_do_cliente`: {cliente: rota} do cadastro (Dados.clientes). Cliente fora dele é ignorado, com aviso.
 
     Devolve (missões, avisos, acima_dos_elegiveis). Cada missão:
@@ -228,40 +235,45 @@ def cruzar(base: Base, cobertura: dict[tuple[int, str], tuple[str, bool]],
     Rota com elegíveis e nenhuma realização entra em `rotas` com 0 (participa sem nada feito); rota que não
     aparece em lugar nenhum fica DE FORA (realizado nulo para ela: "sem dados", nunca zero).
 
-    Missão com par elegível medido pela ORIGEM do pedido (`Base.origens`) fica FORA do resultado, com aviso:
-    a cobertura por produto não a apura, e publicar parte dela — ou zero — seria pior que a ausência, que o
-    painel já trata como "sem dados". Vale para a missão inteira, inclusive se ela também tiver par por
-    produto: meio número é número errado.
+    Com `cobertura_origem`, os pares de `Base.origens` entram pelo mesmo caminho: cada par elegível conta uma
+    vez, a realização vai para a rota da chave da meta e a missão sai com os mesmos campos das outras.
+    SEM ela (None), missão com par elegível medido pela origem fica FORA do resultado, com aviso: a cobertura
+    por produto não a apura, e publicar parte dela — ou zero — seria pior que a ausência, que o painel já trata
+    como "sem dados". Vale para a missão inteira, inclusive se ela também tiver par por produto: meio número é
+    número errado.
     """
     por_missao: dict[str, dict] = {}
     avisos: list[str] = []
     ignoradas: dict[str, int] = {}
-    por_origem = {normalizar(m) for m in base.missoes_por_origem}
-    for missao, produto, cliente in base.pares:
-        if normalizar(missao) in por_origem:
-            continue
-        rota_cliente = rota_do_cliente.get(cliente)
-        if not rota_cliente:
-            _conta(ignoradas, CLIENTE_FORA)
-            continue
-        m = por_missao.setdefault(normalizar(missao), {
-            "nome": missao, "codigo": None, "rotas": {}, "rotas_online": {},
-            "elegiveis_rota_cliente": {}, "_cruzou": {}})
-        _conta(m["elegiveis_rota_cliente"], rota_cliente)
-        m["rotas"].setdefault(rota_cliente, 0)      # rota com elegível participa, mesmo sem realização
-        cob = cobertura.get((cliente, produto))
-        if cob is None:
-            continue
-        rota_meta, hoje = cob
-        _conta(m["rotas_online"] if hoje else m["rotas"], rota_meta)
-        m["rotas"].setdefault(rota_meta, 0)    # rota que só tem online fica com realizado 0, nunca ausente
-        if rota_meta != rota_cliente:
-            m["_cruzou"].setdefault(rota_meta, {})
-            _conta(m["_cruzou"][rota_meta], rota_cliente)
+    # sem a cobertura por origem, a missão medida por ela fica inteira de fora (nem zero, nem só a parte por produto)
+    de_fora = set() if cobertura_origem is not None else {normalizar(m) for m in base.missoes_por_origem}
+    fontes = [(base.pares, cobertura)] + ([(base.origens, cobertura_origem)] if cobertura_origem is not None else [])
+    for pares, cob_da_fonte in fontes:
+        for missao, medido, cliente in pares:      # `medido`: código do produto ou valor da origem
+            if normalizar(missao) in de_fora:
+                continue
+            rota_cliente = rota_do_cliente.get(cliente)
+            if not rota_cliente:
+                _conta(ignoradas, CLIENTE_FORA)
+                continue
+            m = por_missao.setdefault(normalizar(missao), {
+                "nome": missao, "codigo": None, "rotas": {}, "rotas_online": {},
+                "elegiveis_rota_cliente": {}, "_cruzou": {}})
+            _conta(m["elegiveis_rota_cliente"], rota_cliente)
+            m["rotas"].setdefault(rota_cliente, 0)      # rota com elegível participa, mesmo sem realização
+            cob = cob_da_fonte.get((cliente, medido))
+            if cob is None:
+                continue
+            rota_meta, hoje = cob
+            _conta(m["rotas_online"] if hoje else m["rotas"], rota_meta)
+            m["rotas"].setdefault(rota_meta, 0)    # rota que só tem online fica com realizado 0, nunca ausente
+            if rota_meta != rota_cliente:
+                m["_cruzou"].setdefault(rota_meta, {})
+                _conta(m["_cruzou"][rota_meta], rota_cliente)
 
     for motivo, n in sorted(ignoradas.items()):
         avisos.append(f"Missões Guiadas: {n} linha(s) da base ignorada(s) ({motivo})")
-    for nome in base.missoes_por_origem:
+    for nome in (base.missoes_por_origem if de_fora else []):
         avisos.append(f"Missões Guiadas: \"{nome}\" é medida pela origem do pedido, que esta rodada não apura; "
                       "ela fica fora do documento e o pilar fica \"sem dados\" (nunca zero)")
 
@@ -289,17 +301,62 @@ def cruzar(base: Base, cobertura: dict[tuple[int, str], tuple[str, bool]],
     return missoes, avisos, acima
 
 
-def conferir_invariante(missoes: list[dict], base: Base, cobertura: dict) -> list[str]:
+def conferir_invariante(missoes: list[dict], base: Base, cobertura: dict,
+                        cobertura_origem: dict | None = None) -> list[str]:
     """O invariante que vale sempre, qualquer que seja a rota: realizado + online de TODAS as rotas = pares
-    elegíveis cobertos no mês. Devolve avisos (vazio quando fecha)."""
+    elegíveis cobertos no mês. Devolve avisos (vazio quando fecha).
+
+    Os pares medidos pela origem entram pela `cobertura_origem`, a mesma que `cruzar` recebeu: numa missão
+    por origem o par elegível é (missão, valor da origem, cliente)."""
     avisos = []
+    cob_org = cobertura_origem or {}
     for m in missoes:
+        nome = normalizar(m["nome"])
         feito = m["realizado"] + m["realizado_online"]
-        cobertos = sum(1 for missao, produto, cliente in base.pares
-                       if normalizar(missao) == normalizar(m["nome"]) and (cliente, produto) in cobertura)
+        cobertos = (sum(1 for missao, produto, cliente in base.pares
+                        if normalizar(missao) == nome and (cliente, produto) in cobertura)
+                    + sum(1 for missao, origem, cliente in base.origens
+                          if normalizar(missao) == nome and (cliente, origem) in cob_org))
         if feito != cobertos:
             avisos.append(f"Missões Guiadas: \"{m['nome']}\" soma {feito} realização(ões) por rota, mas {cobertos} "
                           f"par(es) elegível(is) estão cobertos no mês (os dois deveriam ser iguais)")
+    return avisos
+
+
+def conferir_invariante_origem(missoes: list[dict], base: Base, cobertura_origem: dict | None) -> list[str]:
+    """O invariante da missão medida pela ORIGEM do pedido (a Digital de dezembro/2026). São dois, e o segundo
+    é justamente o que o invariante por produto não sabe exigir. Devolve avisos (vazio quando fecha).
+
+      (a) realizado + online de TODAS as rotas == clientes elegíveis DISTINTOS cobertos com aquela origem;
+      (b) a missão tem UM par elegível por cliente, isto é, nenhum cliente com dois valores de origem.
+
+    (b) é o "um cliente conta uma vez só" (P4) escrito onde ele pode quebrar. Numa missão por produto o mesmo
+    cliente conta duas vezes de direito — são dois produtos, duas compras. Aqui não há produto para separar:
+    dois pares do mesmo cliente contariam a MESMA positivação duas vezes, e o leitor da base só derruba o par
+    repetido quando a origem também é a mesma. Por isso (a) fala em clientes distintos, não em pares: se (b)
+    quebrar, (a) acusa.
+
+    Sem `cobertura_origem` não há o que conferir: a missão nem entra no documento (ver `cruzar`).
+    """
+    if cobertura_origem is None:
+        return []
+    avisos = []
+    for m in missoes:
+        nome = normalizar(m["nome"])
+        pares = [(o, c) for missao, o, c in base.origens if normalizar(missao) == nome]
+        if not pares:
+            continue
+        clientes = {c for _, c in pares}
+        if len(pares) != len(clientes):
+            avisos.append(f"Missões Guiadas: \"{m['nome']}\" é medida pela origem do pedido e tem {len(pares)} "
+                          f"par(es) elegível(is) para {len(clientes)} cliente(s) distinto(s); um cliente com duas "
+                          "origens contaria a mesma positivação duas vezes")
+        feito = m["realizado"] + m["realizado_online"]
+        cobertos = len({c for o, c in pares if (c, o) in cobertura_origem})
+        if feito != cobertos:
+            avisos.append(f"Missões Guiadas: \"{m['nome']}\" soma {feito} realização(ões) por rota, mas {cobertos} "
+                          "cliente(s) elegível(is) distinto(s) estão cobertos com a origem no mês (os dois "
+                          "deveriam ser iguais)")
     return avisos
 
 

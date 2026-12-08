@@ -667,6 +667,57 @@ def carregar_cobertura_missoes(cons: Consulta, anomes: str, produtos: list[str],
     return cob
 
 
+def carregar_cobertura_origem(cons: Consulta, anomes: str, origens: list[str], clientes: set[int],
+                              rota: str | None = None) -> dict[tuple[int, str], tuple[str, bool]] | None:
+    """Positivação do cliente no mês por ORIGEM DO PEDIDO, para a missão que é medida pela origem (a Digital).
+
+    {(cliente, valor da origem): (rota da META, coberto só hoje?)} — a MESMA forma de
+    carregar_cobertura_missoes, com o valor da origem no lugar do código do produto, para o cruzamento de
+    gerador/missoes.py ser um só.
+
+    A medida é a cobertura (`FX_COBERTURA_REALIZADO` até ontem, `FX_COBERTURA_WF_ONLINE` hoje) com a origem no
+    $filter: o cliente conta quando tem QUALQUER positivação do mês com aquela origem, e conta uma vez só —
+    os dois lados são disjuntos no próprio modelo, como na cobertura por produto. Sem o produto no groupby o
+    modelo devolve uma linha por cliente (medido em 08/12/2026: 5.926 linhas e 5.926 clientes distintos em
+    'B2B'), então a rota da meta de um cliente é uma só; se deixar de ser, a rodada avisa.
+
+    `origens`: os valores da base de elegíveis do mês (`Base.valores_origem`) — a consulta é restrita a eles,
+    como a de produto é restrita aos códigos da base. `clientes`: os elegíveis da missão, usados para recortar
+    o resultado AQUI, fora da consulta: 936 códigos no $filter dariam oito chamadas de ~3s em cada rodada de
+    15 min (medido em 08/12/2026) contra uma só, e a consulta por produto já faz esse recorte do mesmo jeito.
+    No $select só as quatro colunas necessárias: o modelo tem dado pessoal e nada daqui é publicado.
+
+    None quando a coluna da origem não existe no modelo: quem chama não publica número nenhum (o pilar fica
+    "sem dados"), porque uma missão medida pela origem não tem como sair pela cobertura de produto.
+    """
+    if not origens or not clientes:
+        return {}
+    if faltam := _sem_colunas(cons, [CM.ORIGEM, CM.COB_REAL]):
+        log.warning("%s não existe no $metadata: missão por origem do pedido indisponível.", ", ".join(faltam))
+        return None
+    sel = _colunas(cons, M.OBJ_META, [CM.META_ROTA, CM.CLIENTE, CM.ORIGEM, CM.COB_REAL], [CM.COB_ONLINE])
+    filtro = e(eq(CM.META_ANOMES, anomes), ou(CM.ORIGEM, origens), M.FILTRO_PEDIDOS_ONLINE,
+               eq(CM.META_ROTA, rota) if rota else None)
+    cob: dict[tuple[int, str], tuple[str, bool]] = {}
+    repetidos = 0
+    for l in cons.linhas(M.OBJ_META, sel, filtro):
+        r, pv, org = _rota(l.get(CM.META_ROTA)), inteiro(l.get(CM.CLIENTE)), limpar(l.get(CM.ORIGEM))
+        if not r or pv is None or not org or pv not in clientes:
+            continue
+        if numero(l.get(CM.COB_REAL)) > 0:
+            if (pv, org) in cob and cob[(pv, org)][0] != r:
+                repetidos += 1      # cliente coberto em duas rotas da meta: a atribuição seria arbitrária
+            cob[(pv, org)] = (r, False)
+        elif CM.COB_ONLINE in sel and numero(l.get(CM.COB_ONLINE)) > 0:
+            cob.setdefault((pv, org), (r, True))   # o realizado tem precedência: nunca conta duas vezes
+    if repetidos:
+        log.warning("Aviso: %d par(es) (cliente x origem) apareceram em mais de uma rota da meta; "
+                    "a realização ficou na última lida", repetidos)
+    log.info("Cobertura por origem do pedido: %d par(es) (cliente x origem) em %d valor(es) de origem",
+             len(cob), len(origens))
+    return cob
+
+
 def carregar_missoes(cons: Consulta, rota: str | None = None) -> list[dict] | None:
     """Realizado de cada missão (AM_FAT_BND_GM_PROGRESSO_TAREFA), no total e por rota; sem filtro de data.
 
