@@ -281,8 +281,9 @@ src/assets/                  fontes (fonts.json) e o logo; o resto do painel usa
 data/data.json               base embutida (10/2026): canal das rotas e plano B sem a API
 scripts/build.py             monta o HTML final; embute só as fontes da lista `manter`
 scripts/preparar_dados.py    gera data.json a partir dos dois Excel do SAP
-tests/                       58 testes do motor e 181 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
-                             as duas de outubro foram gravadas com o mínimo do Consultor em 20 e são comparadas com esse mínimo)
+tests/                       63 testes do motor e 193 do adaptador (fixtures/: regressão de outubro, do ajustes.json antigo e do status "Bateu!";
+                             as duas de outubro foram gravadas com o mínimo do Consultor em 20 — o mesmo padrão de hoje,
+                             desde 24/11/2026 — e são comparadas com esse mínimo, fixado para não depender do padrão)
 docs/                        regras do incentivo (fonte de verdade)
 ```
 
@@ -397,7 +398,7 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
 - **Quadro de pontuação da Band (23/11/2026, etapa 30):** acima da tabela da aba Estratégicos, mostra uma caixa por
   mês do trimestre já iniciado (os fechados e o vigente) mais o **acumulado**, e, à direita, o detalhe por pilar **só do
   mês vigente**. São as **faixas do incentivo aplicadas ao % de cada pilar da linha TOTAL da própria aba** — a empresa
-  inteira, com todas as rotas que tiveram Real. **Desde 02/12/2026 (decisão da Karen; documento de regras v4.9) os
+  inteira, com todas as rotas que tiveram Real. **Desde 02/12/2026 (decisão da Karen; documento de regras v5.0) os
   Estratégicos têm pontos, gatilho e premiação, e só a Band pontua:** o quadro mostra os pontos de cada mês e o
   **acumulado do trimestre**, que é o que decide, contra o **mínimo de `REGRAS.gatilhoPontos.BAND`** (40 por padrão,
   trocável pelo `ajustes.json` e pelo campo "Mínimo da Band" da Administração — nenhum número de regra na tela). O
@@ -406,7 +407,9 @@ Barlow para o texto custaria cerca de +115 KB. Nunca carregue fonte de site exte
   mês que nem começou, ou o mês vigente ainda correndo). Acumulado que **já** bate o mínimo é **atingido mesmo com
   mês faltando**: o que falta só soma. As **gerências não pontuam** — a tabela abaixo continua sendo volume, sem
   pontos e sem status —, o quadro diz isso em texto, na tela, e **o valor do prêmio não aparece em lugar nenhum**
-  (⚠️ a quem a premiação se aplica é a pendência 13 do documento de regras).
+  (**os premiados são os cargos estratégicos**, decisão informada pela Karen em 08/12/2026, que resolveu a pendência
+  13 do documento de regras; o painel não nomeia público premiado nem valor. ⚠️ Se há um gatilho **individual** além
+  do da Band é a pendência 14).
   O cálculo é de `pontosBand()` no adaptador, que só chama `motor.calcPilar`, `motor.gatilhoBand` e lê
   `motor.REGRAS.faixas`:
   **nenhuma faixa nova e nenhuma conta na tela**. O máximo do mês é nº de pilares × a maior faixa (hoje 5 × 5 = 25,

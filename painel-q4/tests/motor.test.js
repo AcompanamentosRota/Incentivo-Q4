@@ -205,28 +205,29 @@ test('SV: abaixo de 95% acumulado os pontos acumulados aparecem, mas o status fi
 });
 
 // ── 7. gatilho de pontos ─────────────────────────────────
-test('Consultor: 17 pontos no mês é o mínimo no padrão do motor (16 = "-", 17 = ranqueado), só com os pilares', () => {
-  // Mínimo do Consultor = 17 desde 29/10/2026 (gerência de planejamento e IM); antes eram 20, e este teste
-  // media a fronteira em 19/20. Agora a fronteira é 16/17, e o valor vem do padrão do motor, sem ajuste nenhum.
-  // out: Missões validada (3) + 4 pilares de volume. RT1 = 5+5+2+2 (+3) = 17; RT2 = 5+5+3+0 (+3) = 16.
+test('Consultor: 20 pontos no mês é o mínimo no padrão do motor (19 = "-", 20 = ranqueado), só com os pilares', () => {
+  // Mínimo do Consultor = 20 desde 24/11/2026 (informado pela Karen em 08/12/2026). Entre 29/10 e 24/11/2026 ele
+  // foi 17 (gerência de planejamento e IM) e este teste media a fronteira em 16/17; antes de 29/10 já eram 20.
+  // Agora a fronteira volta a 19/20, e o valor vem do padrão do motor, sem ajuste nenhum.
+  // out: Missões validada (3) + 4 pilares de volume. RT1 = 5+5+5+2 (+3) = 20; RT2 = 5+5+3+3 (+3) = 19.
   // Desde 03/11/2026 o +5 do confronto é só do SV: a rota chega ao mínimo só pelos pilares.
   const pessoas = [pessoa('SV1', 'SV', 'Mista'), pessoa('RT1', 'RT', 'Mista', 'SV1'), pessoa('RT2', 'RT', 'Mista', 'SV1')];
   const medidas = [...med('SV1', 10, CFG_OUT, 'Mista', 100), ...med('RT1', 10, CFG_OUT, 'Mista', 105), ...med('RT2', 10, CFG_OUT, 'Mista', 105)];
-  for (const pl of ['Volume Sucos', 'Volume Powerade']) medidas.find((m) => m.id === 'RT1' && m.pilar === pl).real = vol(90);
-  medidas.find((m) => m.id === 'RT2' && m.pilar === 'Volume Sucos').real = vol(100);
-  medidas.find((m) => m.id === 'RT2' && m.pilar === 'Volume Powerade').real = vol(80);
+  medidas.find((m) => m.id === 'RT1' && m.pilar === 'Volume Sucos').real = vol(90);
+  for (const pl of ['Volume Sucos', 'Volume Powerade']) medidas.find((m) => m.id === 'RT2' && m.pilar === pl).real = vol(100);
   const res = calcular({ mesRef: 10, pessoas, pilaresConfig: CFG_OUT, medidas, confrontos: [], fechamento: true });
   const rt1 = res.pessoas.find((p) => p.id === 'RT1'), rt2 = res.pessoas.find((p) => p.id === 'RT2');
-  assert.equal(M.REGRAS.gatilhoPontos.RT, 17, 'o padrão do motor é a regra em vigor (29/10/2026), sem depender do ajustes.json');
-  assert.deepEqual([rt1.pontosMes, rt1.gatilhoPontos.minimo, rt1.gatilhoPontos.atingido, rt1.status], [17, 17, true, 'Bateu!']);
-  assert.deepEqual([rt2.pontosMes, rt2.gatilhoPontos.minimo, rt2.gatilhoPontos.atingido, rt2.status], [16, 17, false, '-']);
-  assert.equal(rt2.pontosAtuaisExibidos, 16, 'volume ok: pontos aparecem, só o status fica "-"');
+  assert.equal(M.REGRAS.gatilhoPontos.RT, 20, 'o padrão do motor é a regra em vigor (24/11/2026), sem depender do ajustes.json');
+  assert.deepEqual([rt1.pontosMes, rt1.gatilhoPontos.minimo, rt1.gatilhoPontos.atingido, rt1.status], [20, 20, true, 'Bateu!']);
+  assert.deepEqual([rt2.pontosMes, rt2.gatilhoPontos.minimo, rt2.gatilhoPontos.atingido, rt2.status], [19, 20, false, '-']);
+  assert.equal(rt2.pontosAtuaisExibidos, 19, 'volume ok: pontos aparecem, só o status fica "-"');
   assert.deepEqual(conferir(res), []);
 });
 
-test('bônus só do SV (03/11/2026): rota da mesa do vencedor com 15 de pilares não chega ao mínimo de 17 nem no fechamento', () => {
-  // até 03/11/2026 o +5 da mesa levava a rota de 15 a 20 e ela batia o mínimo de 17. O 17 vinha do
-  // ajustes.json e este teste o forçava nas REGRAS; desde 29/10/2026 ele é o padrão do motor, e o teste usa o padrão.
+test('bônus só do SV (03/11/2026): rota da mesa do vencedor com 15 de pilares não chega ao mínimo de 20 nem no fechamento', () => {
+  // até 03/11/2026 o +5 da mesa levava a rota de 15 a 20 e ela batia o mínimo de então (17, e também os 20 de
+  // hoje). O mínimo vinha do ajustes.json e este teste o forçava nas REGRAS; desde 29/10/2026 ele é o padrão do
+  // motor (17 até 24/11/2026, 20 desde então), e o teste usa o padrão, qualquer que seja o valor.
   const pessoas = [pessoa('Sv. Ficticio A', 'SV', 'Mista'), pessoa('Sv. Ficticio B', 'SV', 'Mista'), pessoa('R901', 'RT', 'Mista', 'Sv. Ficticio A')];
   const medidas = [...med('Sv. Ficticio A', 10, CFG_OUT, 'Mista', 110), ...med('Sv. Ficticio B', 10, CFG_OUT, 'Mista', 100), ...med('R901', 10, CFG_OUT, 'Mista', 100)];
   const confrontos = [{ mes: 10, id_sv_desafiante: 'Sv. Ficticio A', id_sv_desafiado: 'Sv. Ficticio B', pilar: 'Volume Sabores', ordem_registro: 1 }];
@@ -236,7 +237,7 @@ test('bônus só do SV (03/11/2026): rota da mesa do vencedor com 15 de pilares 
     assert.equal(res.confrontos[0].vencedor, 'Sv. Ficticio A');
     assert.deepEqual([rt.pontosPilares, rt.pontosConfronto, rt.bonusPendente, rt.pontosMes], [15, 0, 0, 15], `fechamento=${fechamento}`);
     assert.deepEqual(rt.porMes.map((m) => m.confrontoVencido), [false]);
-    assert.deepEqual([rt.gatilhoPontos.minimo, rt.gatilhoPontos.valor, rt.gatilhoPontos.atingido], [17, 15, false]);
+    assert.deepEqual([rt.gatilhoPontos.minimo, rt.gatilhoPontos.valor, rt.gatilhoPontos.atingido], [20, 15, false]);
     assert.deepEqual([rt.status, rt.posicao, rt.premiada], ['-', null, false]);
     assert.equal(rt.id_supervisor, 'Sv. Ficticio A'); // a rota continua na mesa (soma do SV e filtros)
     assert.deepEqual(conferir(res), []);
@@ -884,7 +885,7 @@ test('gatilho da Band: trocar o mínimo pela configuração muda o estado sem me
 
 test('gatilho da Band: SV e Consultor não mudam, e a Band não vira cargo do ranking', () => {
   assert.equal(M.REGRAS.gatilhoPontos.SV, 60);
-  assert.equal(M.REGRAS.gatilhoPontos.RT, 17);
+  assert.equal(M.REGRAS.gatilhoPontos.RT, 20);                  // 20 desde 24/11/2026: o gatilho da Band não o mexe
   assert.deepEqual(M.REGRAS.cargos, ['SV', 'RT']);              // gerência e Band ficam fora do ranking de pessoas
   assert.ok(!M.REGRAS.premiadas.BAND);                          // sem posições premiadas: não há ranking da Band
 });

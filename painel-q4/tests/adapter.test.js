@@ -622,9 +622,11 @@ test('regressão: outubro pela API (fixture) dá o mesmo resultado de antes da v
   assert.deepEqual(res.mesesIncompletos, []);
 });
 
-// As fixtures de regressão foram gravadas quando o mínimo do Consultor no padrão do motor era 20 (hoje é 17,
-// desde 29/10/2026). Compará-las com o mínimo de então mantém a regressão inteira: pilares, pontos, % e canais
-// não podem mudar. O que o 17 muda está no teste do impacto, logo abaixo.
+// As fixtures de regressão foram gravadas quando o mínimo do Consultor no padrão do motor era 20 — o mesmo valor
+// de hoje (24/11/2026, informado pela Karen em 08/12/2026). Entre 29/10 e 24/11/2026 o padrão foi 17, e era ele
+// que estes testes tinham de neutralizar para manter a regressão inteira (pilares, pontos, % e canais não podem
+// mudar). O helper fica, fixando o mínimo da fixture qualquer que seja o padrão do dia; é com ele que o teste do
+// impacto, logo abaixo, mede o 17 com que OUTUBRO foi apurado.
 const comMinimoRT = (valor, fn) => {
   const guardado = M.REGRAS.gatilhoPontos.RT;
   M.REGRAS.gatilhoPontos.RT = valor;
@@ -638,22 +640,25 @@ test('regressão: outubro pela base embutida (data.json) dá o mesmo resultado d
   assert.deepEqual(res, esperado);
 });
 
-test('mínimo 17 no padrão (29/10/2026): em outubro mudam só elegibilidade, posição e status; pontos, % e canais ficam iguais', () => {
+test('mínimo 20 no padrão (24/11/2026): outubro sai igual à fixture, e é o 17 de então que muda elegibilidade, posição e status', () => {
   const base = require('../data/data.json');
   const esperado = require('./fixtures/regressao-outubro-base.json').base; // gravada com o mínimo 20
-  const agora = resumoRes(M.calcular(montarEntrada(base, CONFIG).entrada)); // padrão de hoje: 17
+  const agora = resumoRes(M.calcular(montarEntrada(base, CONFIG).entrada)); // padrão de hoje: 20, o da fixture
   // resumoRes: [id, cargo, canal, pilares, pontosMes, pontosAcumulados, pctTexto, volume.atingido, elegivel, posicao, status]
-  assert.equal(agora.length, esperado.length);
-  assert.deepEqual(agora.map((l) => l.slice(0, 8)), esperado.map((l) => l.slice(0, 8)));
-  const mudaram = agora.filter((l, i) => JSON.stringify(l.slice(8)) !== JSON.stringify(esperado[i].slice(8)));
-  // só Consultores com 17, 18 ou 19 pontos e o gatilho de volume: antes não batiam o mínimo de 20, agora batem
-  assert.ok(mudaram.length > 0, 'o 17 tem de mudar alguma coisa no padrão puro');
+  assert.deepEqual(agora, esperado, 'o padrão de hoje (20) reproduz a fixture inteira, sem forçar nada');
+  // o 17 que valeu de 29/10 a 24/11/2026 — e com que OUTUBRO foi apurado — muda só elegibilidade, posição e
+  // status, e só de Consultor com 17, 18 ou 19 pontos e o gatilho de volume. Pontos, % e canais não se mexem.
+  const com17 = comMinimoRT(17, () => resumoRes(M.calcular(montarEntrada(base, CONFIG).entrada)));
+  assert.equal(com17.length, esperado.length);
+  assert.deepEqual(com17.map((l) => l.slice(0, 8)), esperado.map((l) => l.slice(0, 8)));
+  const mudaram = com17.filter((l, i) => JSON.stringify(l.slice(8)) !== JSON.stringify(esperado[i].slice(8)));
+  assert.ok(mudaram.length > 0, 'o 17 tem de mudar alguma coisa');
   for (const l of mudaram) {
     assert.deepEqual([l[1], l[7], l[8]], ['RT', true, true], `${l[0]}: só Consultor com volume passa a ser elegível`);
     assert.ok(l[4] >= 17 && l[4] < 20, `${l[0]}: ${l[4]} pontos fora da faixa 17-19`);
   }
   // nenhum SV muda: o mínimo do SV continua 60
-  assert.equal(agora.filter((l) => l[1] === 'SV').length, esperado.filter((l) => l[1] === 'SV').length);
+  assert.equal(com17.filter((l) => l[1] === 'SV').length, esperado.filter((l) => l[1] === 'SV').length);
 });
 
 // ── pilares de novembro e dezembro (etapa 9): 1 a 3 do Back Office no CONFIG, coringas 4 e 5 a decidir ──
@@ -954,7 +959,7 @@ test('segmentação: ajustes.json antigo (canal + sub, sem segmento) dá o mesmo
   const aj = normalizarAjustes(fx.ajustes);
   assert.deepEqual(aj.canais, fx.esperado.canais);
   const d = A.comCanais(require('../data/data.json'), aj.canais);
-  // fixture gravada com o mínimo do Consultor em 20 (hoje o padrão é 17): comparada com o mínimo de então
+  // fixture gravada com o mínimo do Consultor em 20, o mesmo padrão de hoje: fixado, para não depender dele
   const res = comMinimoRT(20, () => M.calcular(montarEntrada(d, CONFIG).entrada));
   assert.deepEqual([d.rotas.length, d.semCanal.length], [fx.esperado.rotas, fx.esperado.semCanal]);
   assert.deepEqual(res.pessoas.map((p) => [p.id, p.canal, p.pontosMes, p.volume.pctTexto, p.elegivel, p.posicao, p.status]), fx.esperado.res);
@@ -1158,7 +1163,7 @@ test('canal do SV: confronto cadastrado com o canal antigo do SV mostra "canal a
 
 // ── ajustes do admin: publicado × navegador (etapa 8) ──
 // ajustes.json com dois objetos seguidos, como o de 29/10/2026 (texto colado depois do antigo); dados fictícios.
-// O mínimo da Rota nestas fixtures é 25, de propósito diferente do padrão do motor (17, desde 29/10/2026):
+// O mínimo da Rota nestas fixtures é 25, de propósito diferente do padrão do motor (20, desde 24/11/2026):
 // é o que deixa os testes verem se um valor veio do arquivo ou do padrão.
 const DOIS_OBJETOS = '{\n  "atualizado_em": "2026-10-29T10:00",\n  "regras": { "gatilhoPontos": { "SV": 60, "RT": 25 } }\n}\n'
   + '{\n  "atualizado_em": "2026-10-29T11:00",\n  "regras": { "gatilhoPontos": { "SV": 60, "RT": 25 } }\n}\n';
@@ -1187,7 +1192,7 @@ test('ajustes: publicado inválido (dois objetos seguidos) => aviso de arquivo i
     assert.deepEqual([aj.publicado, aj.ativo, aj.origem, aj.existePublicado], [null, null, null, true]);
     const regras = JSON.parse(JSON.stringify(A.MotorPadrao));
     aplicarAjustes(aj.ativo, JSON.parse(JSON.stringify(CONFIG)), regras);
-    assert.equal(regras.gatilhoPontos.RT, 17); // o 25 do arquivo ilegível não entra: vale o padrão (17), com o aviso na tela
+    assert.equal(regras.gatilhoPontos.RT, 20); // o 25 do arquivo ilegível não entra: vale o padrão (20), com o aviso na tela
   });
   // sem como comparar com o publicado, o navegador fica como está e o ajuste dele continua valendo
   const nav = { formato: 2, atualizado_em: '2026-10-29T09:00', publicado_em: null, itens: { 'regras:bonusConfronto': 7 } };
@@ -1258,7 +1263,7 @@ test('ajustes: cópia antiga do navegador, anterior ao publicado => aviso, e o q
     const aj = await carregarAjustes(CONFIG);
     assert.equal(aj.navegadorAnterior, true);
     assert.deepEqual(aj.diferencas.map((d) => d.chave), ['regras:bonusConfronto', 'canais:X3']);
-    assert.equal(aj.ativo.regras.gatilhoPontos.RT, 25); // publicado depois da cópia: vale sobre o padrão 17 (decisão de 29/10/2026)
+    assert.equal(aj.ativo.regras.gatilhoPontos.RT, 25); // publicado depois da cópia: vale sobre o padrão 20 (24/11/2026)
     assert.ok(aj.ativo.canais.X2);
     assert.equal(aj.ativo.confrontos.length, 1);
     assert.deepEqual(ler(), { formato: 2, atualizado_em: '2026-10-29T09:00', publicado_em: '2026-10-29T15:00',
@@ -1298,7 +1303,7 @@ test('ajustes: item inválido salvo no navegador é ignorado com aviso e, nele, 
   await comAjustes(JSON.stringify(PUB), salvo, async ({ ler }) => {
     const aj = await carregarAjustes(CONFIG);
     assert.deepEqual(aj.diferencas, []);
-    assert.equal(aj.ativo.regras.gatilhoPontos.RT, 25); // vale o publicado, não o padrão 17
+    assert.equal(aj.ativo.regras.gatilhoPontos.RT, 25); // vale o publicado, não o padrão 20
     assert.equal(aj.avisos.filter((t) => t.startsWith('neste navegador:')).length, 2);
     assert.equal(ler(), null);
   });
@@ -1337,13 +1342,13 @@ test('ajustes: ajustes.json antigo (sem campos novos) lido pelo carregarAjustes 
     assert.deepEqual([aj.erroPublicado, aj.avisos, aj.diferencas, aj.origem], [null, [], [], 'publicado']);
     assert.deepEqual(aj.ativo, normalizarAjustes(fx.ajustes));
     const d = A.comCanais(require('../data/data.json'), aj.ativo.canais);
-    // fixture gravada com o mínimo do Consultor em 20 (hoje o padrão é 17): comparada com o mínimo de então
+    // fixture gravada com o mínimo do Consultor em 20, o mesmo padrão de hoje: fixado, para não depender dele
     const res = comMinimoRT(20, () => M.calcular(montarEntrada(d, CONFIG).entrada));
     assert.deepEqual(res.pessoas.map((p) => [p.id, p.canal, p.pontosMes, p.volume.pctTexto, p.elegivel, p.posicao, p.status]), fx.esperado.res);
   });
 });
 
-// ── mínimo de pontos do Consultor: 17, padrão do motor desde 29/10/2026 (gerência de planejamento e IM) ──
+// ── mínimo de pontos do Consultor: 20, padrão do motor desde 24/11/2026 (informado pela Karen em 08/12/2026) ──
 // rotas fictícias na Mista de outubro: Missões Guiadas validada (3) + 4 pilares de volume; Refrigerantes em 96% para todas
 const PCT_MIN = { R16: [105, 105, 100, 80], R17: [105, 105, 90, 90], R19: [105, 105, 100, 100], R20: [105, 105, 105, 90] };
 const PIL_MIN = ['Volume Sabores', 'Volume Retornáveis', 'Volume Sucos', 'Volume Powerade'];
@@ -1362,24 +1367,47 @@ const statusMinimo = async (texto) => {
   } finally { Object.assign(M.REGRAS, guardado); }
 };
 
-test('mínimo do Consultor: 17 vem do padrão do motor (16 = "-", 17 a 19 com status) e o ajuste do admin ainda troca o valor', async () => {
-  // o ajustes.json daqui só reduz as posições premiadas: o mínimo não é ajustado e vale o padrão (17)
+test('mínimo do Consultor: 20 vem do padrão do motor (19 = "-", 20 com status) e o ajuste do admin ainda troca o valor', async () => {
+  // o ajustes.json daqui só reduz as posições premiadas: o mínimo não é ajustado e vale o padrão (20)
   assert.deepEqual(await statusMinimo(JSON.stringify({ regras: { premiadas: PREMIADAS_MIN } })), {
-    R16: [16, '-'], R17: [17, 'Bateu, mas não está no total'], R19: [19, 'Bateu!'], R20: [20, 'Bateu!'] });
-  // o caminho de configuração continua vivo: o admin leva o mínimo para 20 e as rotas de 17 e 19 perdem o status
-  assert.deepEqual(await statusMinimo(JSON.stringify({ regras: { gatilhoPontos: { SV: 60, RT: 20 }, premiadas: PREMIADAS_MIN } })), {
     R16: [16, '-'], R17: [17, '-'], R19: [19, '-'], R20: [20, 'Bateu!'] });
+  // o caminho de configuração continua vivo: o admin leva o mínimo para o 17 que valeu de 29/10 a 24/11/2026 e as
+  // rotas de 17 e 19 ganham status (com 2 posições premiadas, a de 17 fica fora do total)
+  assert.deepEqual(await statusMinimo(JSON.stringify({ regras: { gatilhoPontos: { SV: 60, RT: 17 }, premiadas: PREMIADAS_MIN } })), {
+    R16: [16, '-'], R17: [17, 'Bateu, mas não está no total'], R19: [19, 'Bateu!'], R20: [20, 'Bateu!'] });
+  // e o arquivo também move o mínimo para cima: com 21 nem a rota de 20 pontos bate
+  assert.deepEqual(await statusMinimo(JSON.stringify({ regras: { gatilhoPontos: { SV: 60, RT: 21 }, premiadas: PREMIADAS_MIN } })), {
+    R16: [16, '-'], R17: [17, '-'], R19: [19, '-'], R20: [20, '-'] });
 });
 
-test('mínimo do Consultor: sem nenhum ajuste (ajustes.json ausente ou ilegível) o mínimo é 17 e a rota com 17 pontos bate o gatilho', async () => {
-  assert.equal(A.MotorPadrao.gatilhoPontos.RT, 17, 'o padrão do motor é a regra em vigor (29/10/2026)');
+test('etapa 41: sem nenhum ajuste (ajustes.json ausente ou ilegível) o mínimo do Consultor é 20, nunca o 17 de antes', async () => {
+  assert.equal(A.MotorPadrao.gatilhoPontos.RT, 20, 'o padrão do motor é a regra em vigor (24/11/2026)');
   assert.equal(M.REGRAS.gatilhoPontos.SV, 60, 'o mínimo do SV não muda');
-  // 404 (ninguém publicou) e arquivo ilegível (dois objetos seguidos, como em 29/10/2026): em nenhum dos dois
-  // o painel pode voltar a 20 em silêncio. Sem ajuste de premiadas valem as 40 posições do padrão.
+  // 404 (ninguém publicou) e arquivo ilegível (dois objetos seguidos, como em 29/10/2026): em nenhum dos dois o
+  // painel pode cair para o 17 de 29/10 a 24/11/2026 em silêncio — era exatamente esse o risco de o 20 morar só
+  // no ajustes.json. Sem ajuste de premiadas valem as 40 posições do padrão, então quem bate fica "Bateu!".
   for (const [publicado, caso] of [[null, 'ajustes.json ausente'], [DOIS_OBJETOS, 'ajustes.json ilegível']]) {
     assert.deepEqual(await statusMinimo(publicado),
-      { R16: [16, '-'], R17: [17, 'Bateu!'], R19: [19, 'Bateu!'], R20: [20, 'Bateu!'] }, caso);
+      { R16: [16, '-'], R17: [17, '-'], R19: [19, '-'], R20: [20, 'Bateu!'] }, caso);
   }
+});
+
+test('etapa 41: o ajustes.json publicado no repositório traz o mesmo 20 do padrão, então o painel não muda', async () => {
+  // o 20 entrou no ajustes.json publicado em 24/11/2026 (commit "Ajuste de pontuação Min 20") e passou a valer no
+  // painel desde então. Agora ele é também o padrão do motor: o arquivo deixa de ser o único lugar com a regra, e
+  // por isso NENHUM número do painel muda nesta etapa. Se um dia o publicado trouxer outro valor, é ele que vale
+  // (precedência padrão < publicado < navegador) e este teste cai, de propósito.
+  const fs = require('fs'), path = require('path');
+  const arq = path.join(__dirname, '../../frontend/ajustes.json');
+  const pub = JSON.parse(fs.readFileSync(arq, 'utf8'));          // um único objeto JSON: JSON.parse já exige isso
+  assert.equal(pub.regras.gatilhoPontos.RT, A.MotorPadrao.gatilhoPontos.RT);
+  assert.equal(pub.regras.gatilhoPontos.SV, A.MotorPadrao.gatilhoPontos.SV);
+  const aj = await comAjustes(JSON.stringify(pub), undefined, () => carregarAjustes(CONFIG));
+  const regras = JSON.parse(JSON.stringify(A.MotorPadrao));
+  aplicarAjustes(aj.ativo, JSON.parse(JSON.stringify(CONFIG)), regras);
+  assert.deepEqual(regras.gatilhoPontos, A.MotorPadrao.gatilhoPontos, 'publicado e padrão dão o mesmo gatilho');
+  // e sem o arquivo o resultado é o mesmo: é isso que o 20 no motor garante
+  assert.deepEqual(await statusMinimo(JSON.stringify(pub)), await statusMinimo(null));
 });
 
 test('mínimo de pontos: o texto exibido não tem 17, 20, 40 nem 60 fixos (usa R.gatilhoPontos)', () => {
@@ -3762,7 +3790,7 @@ test('etapa 34: o mínimo da Band é um item como os de SV e RT (Administração
   const pad = A.MotorPadrao;
   // item a item: a chave tem rótulo próprio e aparece na lista "Alterações para publicar"
   assert.equal(A.rotuloItem('regras:gatilhoPontos.BAND'), 'Mínimo da Band (pontos no trimestre)');
-  const dif = A.diferencasAjustes(null, normalizarAjustes({ regras: { gatilhoPontos: { SV: 60, RT: 17, BAND: 30 } } }), pad);
+  const dif = A.diferencasAjustes(null, normalizarAjustes({ regras: { gatilhoPontos: { SV: 60, RT: pad.gatilhoPontos.RT, BAND: 30 } } }), pad);
   assert.deepEqual(dif.map((d) => [d.chave, d.textoPublicado, d.textoNovo]),
                    [['regras:gatilhoPontos.BAND', String(pad.gatilhoPontos.BAND), '30']]);
   // ajustes -> itens -> ajustes: o valor da Band sobrevive à ida e à volta
