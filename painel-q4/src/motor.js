@@ -30,13 +30,19 @@
     missaoValidadaPct: 100,
     pilarRefri: 'Refrigerantes', // categoria do SAC (gatilho de volume e desempate)
     gatilhoVolumePct: 95,
-    // SV: trimestre acumulado; RT: mês (zera todo mês). Mínimo do Consultor = 17 desde 29/10/2026
-    // (decisão da gerência de planejamento e da IM; documento de regras v3.6, seções 3, 6, 7 e 8; antes eram 20).
+    // SV: trimestre acumulado; RT: mês (zera todo mês).
+    // Mínimo do Consultor = 20 desde 24/11/2026 (decisão informada pela Karen em 08/12/2026; documento de regras
+    // v5.0, seção 3). A história, que explica status de meses já apurados: eram 20 até 29/10/2026, passaram a 17
+    // naquele dia (gerência de planejamento e IM) e voltaram a 20 em 24/11/2026, quando o `ajustes.json` publicado
+    // recebeu `gatilhoPontos.RT: 20` (commit "Ajuste de pontuação Min 20"). OUTUBRO foi apurado com 17.
+    // O valor fica aqui, e não só no `ajustes.json`, pelo mesmo motivo do 17 em 05/11/2026 e do BAND no PR #81:
+    // a regra em vigor não pode depender de um arquivo que pode faltar ou ficar ilegível. O `ajustes.json`
+    // continua podendo sobrepor, item a item, pela validação do adaptador.
     // BAND: Estratégicos, no ACUMULADO do trimestre (decisão da Karen, 02/12/2026; documento de regras v4.9,
     // seções 1 e 8). Os Estratégicos passaram a ter pontos, gatilho e premiação, e quem pontua é SÓ a Band: as
     // gerências continuam só com volume. Os pontos de cada mês seguem aparecendo, mas quem decide é a soma do
     // trimestre, sobre os mesmos 5 pilares da aba (com Missões Guiadas).
-    gatilhoPontos: { SV: 60, RT: 17, BAND: 40 },
+    gatilhoPontos: { SV: 60, RT: 20, BAND: 40 },
     bonusConfronto: 5,
     premiadas: { SV: { Mista: 12, Segmentada: 2 }, RT: { Mista: 40, Segmentada: 10 } },
     cargos: ['SV', 'RT'],

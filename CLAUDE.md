@@ -134,7 +134,7 @@ Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 255 testes (63 do motor, 192 do adaptador); precisa de Node 18+
+# testes do painel — 256 testes (63 do motor, 193 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
@@ -205,7 +205,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v4.9, 08/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.0, 08/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -260,15 +260,18 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   origem pode trazer o mesmo par em mais de um bloco, e a chave do gerador inclui a missão, então um par repetido
   em duas missões contaria duas vezes (é o que o teste de formato da base confere).
 - **Gatilho de volume:** % da categoria Refrigerantes ≥ 95% (consultor: mês; SV: acumulado do trimestre).
-  **Gatilho de pontos:** SV 60 acumulados no trimestre; consultor **17** no mês (zera todo mês) — decisão da
-  gerência de planejamento e da IM em 29/10/2026, no documento de regras desde a v3.6. O 17 é o **padrão do motor**
-  (`REGRAS.gatilhoPontos: { SV: 60, RT: 17 }`, desde 05/11/2026): a regra em vigor não depende mais do
-  `ajustes.json`, que antes era o único lugar com o 17 — arquivo ilegível fazia o painel voltar a 20 em silêncio.
-  **O mínimo do Consultor em vigor é 20** (confirmado pela Karen em 08/12/2026): o `ajustes.json` publicado traz
-  `gatilhoPontos.RT: 20` desde 24/11/2026 (commit "Ajuste de pontuação Min 20") e é ele que vale no painel. O 17
-  continua sendo o **padrão do motor**, a rede de segurança para quando o arquivo falta ou está ilegível — por isso
-  os dois números aparecem no código. ⚠️ O documento de regras (seção 3) ainda descreve o mínimo como **17**: a
-  correção da fonte de verdade precisa da confirmação de quem decidiu o 20, e **não** foi feita nesta etapa.
+  **Gatilho de pontos:** SV 60 acumulados no trimestre; consultor **20** no mês (zera todo mês) — decisão informada
+  pela Karen em 08/12/2026, **em vigor desde 24/11/2026**, no documento de regras desde a v5.0. O 20 é o **padrão do
+  motor** (`REGRAS.gatilhoPontos: { SV: 60, RT: 20, BAND: 40 }`, desde a etapa 41, 08/12/2026): a regra em vigor não
+  depende do `ajustes.json`, que pode faltar ou ficar ilegível.
+  **O histórico fica registrado porque é ele que explica o status de meses já apurados** (documento de regras v5.0,
+  seção 3): o mínimo era **20**, passou a **17** em 29/10/2026 (gerência de planejamento e IM; padrão do motor desde
+  05/11/2026) e voltou a **20** em 24/11/2026, quando o `ajustes.json` publicado recebeu `gatilhoPontos.RT: 20`
+  (commit "Ajuste de pontuação Min 20"). **Outubro foi apurado com 17.** Entre 24/11 e 08/12/2026 o 20 valia no
+  painel só pelo arquivo publicado, com o motor ainda em 17 — arquivo ausente ou ilegível fazia o painel cair para 17
+  em silêncio. Desde a etapa 41 os dois trazem 20, e por isso **nenhum número do painel mudou** nela: em
+  novembro/26, **9 rotas** (todas Mista) ficam entre 17 e 19 pontos com % Refri ≥ 95% — aptas pelo 17, fora pelo 20 —
+  e já apareciam assim antes da etapa.
   O valor vem de `REGRAS.gatilhoPontos` + ajustes: nunca fixo em lógica ou
   texto (na tela, `R.gatilhoPontos`; um teste varre o template atrás de 17, 20, 40 e 60 fixos).
 - **Pilar sem fonte num mês FECHADO não zera o mês (04/12/2026, informada pela IM; documento de regras v4.6,
@@ -364,7 +367,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   continuam com volume, **sem pontos, sem status e sem posição**, e a tabela por gerência **não** ganhou coluna de
   pontos. **Só o acumulado do trimestre vale** (os pontos de cada mês continuam aparecendo, porque é assim que se lê
   o acumulado), e o gatilho é de **40 pontos acumulados** sobre os mesmos **5 pilares** da aba, **Missões Guiadas
-  incluída**. O mínimo é configuração — `REGRAS.gatilhoPontos.BAND` (padrão do motor, como o `SV: 60` e o `RT: 17`),
+  incluída**. O mínimo é configuração — `REGRAS.gatilhoPontos.BAND` (padrão do motor, como o `SV: 60` e o `RT: 20`),
   trocável pelo `ajustes.json` → `regras.gatilhoPontos.BAND` e pelo campo **"Mínimo da Band"** da Administração —,
   **nunca escrito na lógica nem na tela**: o teste que varre o template atrás de 17, 20 e 60 fixos passou a varrer o
   **40** também. Quem decide o estado é o motor (**`gatilhoBand`**, função pura, com os textos em `REGRAS.statusBand`);
@@ -374,10 +377,13 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   ainda correndo**, que é o caso de hoje). A **assimetria** é de propósito: acumulado que **já** bate o gatilho é
   **atingido mesmo com mês faltando**, porque o que falta nunca subtrai. Na tela, a frase "não vale premiação" saiu e
   deu lugar a quem pontua (a Band), ao que decide (o acumulado) e ao mínimo, com "as gerências não pontuam" no mesmo
-  lugar. ⚠️ **A quem a premiação se aplica não foi dito** (pendência 13 do documento de regras): o painel mostra só
-  pontos, gatilho e estado — **nenhum público premiado e nenhum valor**. Nada mais muda: faixas, pontos de cada mês,
+  lugar. **Os premiados são os cargos estratégicos** (08/12/2026, etapa 41, decisão informada pela Karen; documento
+  de regras v5.0, seção 1): resolve a pendência 13 e é **só documentação** — nada de lista de pessoas, nome de cargo
+  ou condição que a decisão não disse. O painel continua mostrando só pontos, gatilho e estado — **nenhum público
+  premiado e nenhum valor**. ⚠️ Se há um gatilho **individual** além do da Band ainda não foi dito (pendência 14 do
+  documento de regras). Nada mais muda: faixas, pontos de cada mês,
   tabela por gerência, linha TOTAL, abas Rota, Supervisão, Ranking e Confrontos e os gatilhos de SV (60) e
-  Consultor (17) ficam idênticos.
+  Consultor (20, desde 24/11/2026) ficam idênticos.
 - **Missões Guiadas nos Estratégicos (30/11/2026, etapa 31, decisão informada pela IM; documento de regras v4.3,
   seções 1, 4 e 8):** a aba passou a acompanhar o pilar, porque os Estratégicos são medidos nos pilares da SV Mista e
   Missões Guiadas é um deles. **Nada novo é apurado:** meta e realizado saem da **mesma fonte das rotas**
@@ -846,7 +852,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 255 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 256 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
