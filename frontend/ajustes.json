@@ -1,12 +1,7 @@
 {
   "versao": 1,
-  "atualizado_em": "2026-12-08T14:30",
-  "regras": {
-    "gatilhoPontos": {
-      "SV": 60,
-      "RT": 20
-    }
-  },
+  "atualizado_em": "2026-12-10T10:36",
+  "regras": {},
   "pilares": {},
   "canais": {
     "I19": {
@@ -329,6 +324,10 @@
     "202610": {
       "fechado": true,
       "em": "2026-11-16T11:05"
+    },
+    "202611": {
+      "fechado": true,
+      "em": "2026-12-10T10:36"
     }
   },
   "trocasSV": [
