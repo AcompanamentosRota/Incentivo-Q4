@@ -57,6 +57,7 @@ cd backend && python scripts/servir.py   # http://localhost:8000/todos-a-bordo.h
 ## Pendências desta versão
 
 1. **COB HEINEKEN** do mês vigente não publicado na API (pendência 1 das regras): outubro e novembro vêm do SAC.
-2. **Meta de cobertura diferente entre a API e o SAC** em dezembro (o Real bate em tudo): Eisenbahn 600ml 500 × 264
-   no total, em todas as gerências; Cervejas 600ml +39 (AN, G2, G3); Cervejas +8 (AN, G3, PA).
+2. ~~Meta de cobertura diferente entre a API e o SAC em dezembro~~ — **decidido em 16/12/2026: vale a meta da API**
+   (o Real bate em tudo). Para o registro: Eisenbahn 600ml 500 × 264 no total; Cervejas 600ml +39 (AN, G2, G3);
+   Cervejas +8 (AN, G3, PA). O histórico do SAC continua só para out e nov, que não estão na API.
 3. **Onde a IM marca o mês como fechado** (seção 9): a definir. O painel só lê prévia × oficial do `index.json`.
