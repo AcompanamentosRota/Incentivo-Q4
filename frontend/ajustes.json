@@ -53,6 +53,16 @@
       "id": "eisenbahn_est",
       "nome": "Eisenbahn Estilos",
       "agrupador": "Eisenbahn Est"
+    },
+    {
+      "id": "heineken_600",
+      "nome": "Heineken 600",
+      "agrupador": "Heineken - 600ml"
+    },
+    {
+      "id": "eisenbahn_600",
+      "nome": "Eisenbahn 600",
+      "agrupador": "Eisenbahn - 600ml"
     }
   ],
   "confrontos": [
