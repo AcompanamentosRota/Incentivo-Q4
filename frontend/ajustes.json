@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "atualizado_em": "2026-12-10T10:36",
+  "atualizado_em": "2026-12-16T16:30",
   "regras": {},
   "pilares": {},
   "canais": {
@@ -28,6 +28,41 @@
       "id": "skyy",
       "nome": "Skyy",
       "agrupador": "Skyy"
+    },
+    {
+      "id": "cervejas_600",
+      "nome": "Cervejas 600",
+      "agrupador": "Cervejas 600ml Retornavel"
+    },
+    {
+      "id": "cervejas",
+      "nome": "Cervejas TT",
+      "agrupador": "Cervejas"
+    },
+    {
+      "id": "sol",
+      "nome": "Sol TT",
+      "agrupador": "Sol Premiun"
+    },
+    {
+      "id": "eisenbahn",
+      "nome": "Eisenbahn TT",
+      "agrupador": "Eisenbahn"
+    },
+    {
+      "id": "eisenbahn_est",
+      "nome": "Eisenbahn Estilos",
+      "agrupador": "Eisenbahn Est"
+    },
+    {
+      "id": "heineken_600",
+      "nome": "Heineken 600",
+      "agrupador": "Heineken - 600ml"
+    },
+    {
+      "id": "eisenbahn_600",
+      "nome": "Eisenbahn 600",
+      "agrupador": "Eisenbahn - 600ml"
     }
   ],
   "confrontos": [
