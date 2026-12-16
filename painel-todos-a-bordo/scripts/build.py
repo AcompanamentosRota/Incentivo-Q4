@@ -10,7 +10,8 @@ Embute (base64, nada de site externo):
   - src/assets/logo-coca-cola-bandeirantes.png -> à esquerda, menor
   - src/assets/logo-im.png                     -> à esquerda
   As quatro são as versões já reduzidas que vieram embutidas no mockup v5 aprovado em 16/12/2026.
-  - data/segmentacao.json como BASE_SEGMENTACAO_TAB, lida pelo adaptador.
+  - data/segmentacao.json como BASE_SEGMENTACAO_TAB e data/historico_sac.json como HISTORICO_SAC_TAB, lidos pelo
+    adaptador.
 """
 import base64, pathlib
 
@@ -32,7 +33,8 @@ for marca, conteudo in (('/*__FUNDO__*/', fundo),
                         ('/*__IMG_LOGO__*/', uri('logo-todos-a-bordo.png', 'image/png')),
                         ('/*__MOTOR__*/', ler(src / 'motor.js')),
                         ('/*__ADAPTER__*/', ler(src / 'adapter.js')),
-                        ('/*__BASE__*/', ler(raiz / 'data' / 'segmentacao.json').rstrip('\n'))):
+                        ('/*__BASE__*/', ler(raiz / 'data' / 'segmentacao.json').rstrip('\n')),
+                        ('/*__HIST__*/', ler(raiz / 'data' / 'historico_sac.json').rstrip('\n'))):
     assert t.count(marca) == 1, f'marca {marca} ausente ou repetida no template'
     t = t.replace(marca, conteudo)
 

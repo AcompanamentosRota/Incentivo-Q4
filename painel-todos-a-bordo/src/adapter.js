@@ -44,6 +44,7 @@ const CONFIG = {
 
 const MotorAqui = () => (typeof MotorTAB !== 'undefined' ? MotorTAB : require('./motor.js'));
 const SegAqui = () => (typeof BASE_SEGMENTACAO_TAB !== 'undefined' ? BASE_SEGMENTACAO_TAB : require('../data/segmentacao.json'));
+const HistAqui = () => (typeof HISTORICO_SAC_TAB !== 'undefined' ? HISTORICO_SAC_TAB : require('../data/historico_sac.json'));
 
 const NOMES_MES = ['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
                    'outubro', 'novembro', 'dezembro'];
@@ -186,6 +187,20 @@ function itemDoFechado(f, pid, medida) {
   return { disponivel: true, rotas, svs, gcs, empresa: blocoDoPar(tot.empresa[pid]) };
 }
 
+/**
+ * Item de um mês fechado a partir do histórico do SAC (data/historico_sac.json): só GERÊNCIA e EMPRESA (o SAC
+ * exportado é por Gerência Comercial). Supervisão e rota ficam sem fonte nesse mês (nunca zero).
+ * Sem o mês ou o item no histórico: null.
+ */
+function itemDoHistorico(hist, anomes, chave) {
+  const m = ehObjeto(hist) && ehObjeto(hist.meses) ? hist.meses[anomes] : null;
+  const it = ehObjeto(m) ? m[chave] : null;
+  if (!ehObjeto(it) || !ehObjeto(it.gerencias) || !Array.isArray(it.empresa)) return null;
+  const gcs = {};
+  for (const [gc, par] of Object.entries(it.gerencias)) gcs[gc] = blocoDoPar(par);
+  return { disponivel: true, fonte: 'SAC', niveis: ['gc'], rotas: {}, svs: {}, gcs, empresa: blocoDoPar(it.empresa) };
+}
+
 /* ═══ carga ═════════════════════════════════════════════════════════════════════════════════════════════════ */
 
 async function lerJson(fetchFn, url) {
@@ -232,8 +247,9 @@ async function carregarApi(base, fetchFn, cfg) {
  *   estrutura: rotas/svs/gcs do mês vigente (quem aparece e onde), nomes de gerência;
  *   porMes[anomes][chave]: { disponivel, rotas, svs, gcs, empresa } com os blocos do item.
  */
-function montarDados(bruto, seg, cfg) {
+function montarDados(bruto, seg, cfg, hist) {
   cfg = cfg || CONFIG;
+  hist = hist === undefined ? HistAqui() : hist;
   const M = MotorAqui();
   if (!bruto || !bruto.ok) return { ok: false, erro: (bruto && bruto.erro) || 'API indisponível', avisos: [] };
   const index = bruto.index;
@@ -265,11 +281,16 @@ function montarDados(bruto, seg, cfg) {
     }
     if (anomes > anomesRef) return { anomes, rotulo: nomeDoMes(anomes), estado: 'futuro', fechado: false };
     const f = bruto.fechados[anomes];
-    if (!f) return { anomes, rotulo: nomeDoMes(anomes), estado: 'sem fechamento', fechado: true };
+    if (!f) return { anomes, rotulo: nomeDoMes(anomes), estado: 'sem fechamento', fechado: true, doSAC: [] };
     porMes[anomes] = {};
-    for (const [chave, it] of Object.entries(cfg.itens)) porMes[anomes][chave] = itemDoFechado(f, itens[chave].pid, it.medida);
+    for (const [chave, it] of Object.entries(cfg.itens)) {
+      const daApi = itemDoFechado(f, itens[chave].pid, it.medida);
+      // o fechado da API não traz o item (outubro e novembro de 2026): histórico do SAC, só gerência e empresa
+      porMes[anomes][chave] = daApi.disponivel ? daApi : (itemDoHistorico(hist, anomes, chave) || daApi);
+    }
     const oficial = (fechadosIdx[anomes] || {}).fechamento_final === true || f.fechamento_final === true;
-    return { anomes, rotulo: nomeDoMes(anomes), estado: oficial ? 'oficial' : 'previa', fechado: true };
+    const doSAC = Object.keys(cfg.itens).filter((k) => porMes[anomes][k].fonte === 'SAC');
+    return { anomes, rotulo: nomeDoMes(anomes), estado: oficial ? 'oficial' : 'previa', fechado: true, doSAC };
   });
   for (const m of meses) {
     const pm = porMes[m.anomes];
@@ -281,6 +302,7 @@ function montarDados(bruto, seg, cfg) {
     atualizadoEm: index.atualizado_em || null, simulado: index.simulado === true,
     ref: { anomes: anomesRef, rotulo: ref.rotulo || nomeDoMes(anomesRef), fechamento: ref.fechamento === true },
     calendario: ehObjeto(index.calendario) ? index.calendario : {},
+    historico: ehObjeto(hist) ? (hist.fonte || null) : null,
     itens, seg: { provisoria: !!(seg && seg.provisoria), fonte: (seg && seg.fonte) || null, ...classe },
     meses,
     estrutura: {
@@ -324,7 +346,8 @@ function montarLinha(dados, anomes, nivel, id, rotulo, colunas, contam, cfg) {
   const chaveNivel = { rota: 'rotas', sv: 'svs', gc: 'gcs' }[nivel];
   const calc = (k) => {
     const it = pm[k];
-    const bloco = it && it.disponivel ? (it[chaveNivel][id] || { meta: null, real: null, online: null, metaDia: null }) : null;
+    const temNivel = it && it.disponivel && (!it.niveis || it.niveis.includes(nivel));
+    const bloco = temNivel ? (it[chaveNivel][id] || { meta: null, real: null, online: null, metaDia: null }) : null;
     return M.calcItem(bloco, cfg.itens[k].medida, ctx);
   };
   const itens = colunas.map(calc);
@@ -407,10 +430,12 @@ function tabelaEstrategicos(dados, cfg) {
   };
   const linhas = dados.estrutura.ordemGC.map((gc) => linhaDe(gc, dados.estrutura.nomesGC[gc] || gc, (it) => it.gcs[gc]));
   const total = linhaDe(TOTAL_BAND, TOTAL_BAND, (it) => it.empresa);
-  // meses que faltam nos itens PUBLICADOS (item não publicado falta em todos e é alerta à parte)
-  const mesesFaltando = [...new Set(colunas.filter((k) => dados.itens[k].pid).flatMap((k) => faltando[k]))].sort();
+  const mesesFaltando = [...new Set(Object.values(faltando).flat())].sort();
+  const faltas = colunas.filter((k) => faltando[k].length)
+    .map((k) => `${cfg.itens[k].rotulo} sem ${faltando[k].map(nomeDoMes).join(' e ')}`);
+  const doSAC = dados.meses.filter((m) => (m.doSAC || []).some((k) => colunas.includes(k))).map((m) => m.anomes);
   return { colunas, linhas, total, nome: 'gerências', meses: meses.map((m) => m.anomes), faltando, mesesFaltando,
-           parcial: mesesFaltando.length > 0 };
+           parcial: mesesFaltando.length > 0, faltas, doSAC };
 }
 
 /* ═══ recortes e textos da tela (puros) ═════════════════════════════════════════════════════════════════════ */
@@ -439,11 +464,15 @@ function filtrosDoBotao(dados, botao, gc) {
   return { gcs, svs };
 }
 
-/** Meses do seletor do Detalhe: do mais recente ao mais antigo; mês sem nenhum item do botão fica desabilitado. */
-function mesesDoSeletor(dados, botao, cfg) {
+/**
+ * Meses do seletor do Detalhe: do mais recente ao mais antigo; mês sem nenhum item do botão NO NÍVEL escolhido fica
+ * desabilitado (o histórico do SAC só tem gerência).
+ */
+function mesesDoSeletor(dados, botao, cfg, nivel) {
   cfg = cfg || CONFIG;
   return dados.meses.filter((m) => m.estado !== 'futuro').slice().reverse().map((m) => {
-    const tem = cfg.botoes[botao].some((k) => m.itensDisponiveis.includes(k));
+    const pm = dados.porMes[m.anomes] || {};
+    const tem = cfg.botoes[botao].some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
     const sufixo = m.estado === 'vigente' ? '' : m.estado === 'previa' ? ' (prévia)' : m.estado === 'oficial' ? ' (oficial)' : '';
     return { anomes: m.anomes, rotulo: m.rotulo + sufixo + (tem ? '' : ' · sem dados'), habilitado: tem };
   });
@@ -476,8 +505,9 @@ function alertasDaTela(dados, cfg) {
   for (const m of dados.meses) {
     if (m.estado === 'sem fechamento') a.push(`${m.rotulo}: o fechamento do mês não está na API.`);
     else if (m.estado !== 'futuro' && m.estado !== 'vigente') {
-      const falta = Object.keys(cfg.itens).filter((k) => dados.itens[k].pid && !m.itensDisponiveis.includes(k));
-      if (falta.length) a.push(`${m.rotulo}: o fechamento não traz ${falta.map((k) => cfg.itens[k].rotulo).join(', ')}. O mês fica sem dados nesses itens e o Estratégicos fica parcial.`);
+      if (m.doSAC.length) a.push(`${m.rotulo}: o fechamento da API não traz ${m.doSAC.map((k) => cfg.itens[k].rotulo).join(', ')}; esses itens vêm do histórico do SAC, só por gerência (${dados.historico}). Supervisões e rotas desse mês ficam sem dados.`);
+      const falta = Object.keys(cfg.itens).filter((k) => !m.itensDisponiveis.includes(k));
+      if (falta.length) a.push(`${m.rotulo}: sem dados de ${falta.map((k) => cfg.itens[k].rotulo).join(', ')} (nem no fechamento da API nem no histórico do SAC).`);
       if (m.estado === 'previa') a.push(`${m.rotulo} está em prévia: os números ainda podem mudar até o fechamento oficial.`);
     }
   }
@@ -487,6 +517,6 @@ function alertasDaTela(dados, cfg) {
 
 if (typeof module === 'object' && module.exports) {
   module.exports = { CONFIG, TRACO, TOTAL_BAND, localizarItens, classificar, blocoVigente, itemDoFechado, unidadesVigentes,
-                     carregarApi, montarDados, ctxDoMes, itensQueContam, tabelaDoNivel, tabelaEstrategicos, fatiar,
+                     carregarApi, montarDados, itemDoHistorico, ctxDoMes, itensQueContam, tabelaDoNivel, tabelaEstrategicos, fatiar,
                      casasDoItem, filtrosDoBotao, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
 }

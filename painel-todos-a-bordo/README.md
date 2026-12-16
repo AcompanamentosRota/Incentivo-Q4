@@ -44,15 +44,19 @@ cd backend && python scripts/servir.py   # http://localhost:8000/todos-a-bordo.h
 - **Estratégicos**: meta e realizado somados nos meses do trimestre que têm o item; mês faltando deixa a tabela
   **parcial** e o Total Band "Incompleto" (o mês que falta soma meta **e** realizado, então a parcial não decide).
 
+## Dados de fora da API
+
+- `data/segmentacao.json`: aba "Base segmentação" da planilha "Mecânica Todos a bordo" (16/12/2026), com as correções
+  de 16/12 (A13–A16 Barracuda; Gc. At só Segmentada; Gc. Gu Barracuda). Só a classificação das rotas (198): gerência
+  e supervisão vêm da API.
+- `data/historico_sac.json`: meta e realizado das 5 coberturas **por gerência** em outubro e novembro de 2026,
+  exportados do SAC em 16/12/2026 18:58, porque os `fechado/AAAAMM.json` da API não trazem os itens de cerveja. Vale
+  só para mês fechado cujo fechado da API não traz o item; supervisão e rota desse mês ficam sem dados. O bloco
+  `conferencia_202612` é a foto de dezembro do mesmo export, guardada só para conferência (não é lida pelo painel).
+
 ## Pendências desta versão
 
-1. **Base de segmentação provisória.** A planilha "Base segmentação" não veio com o pedido; `data/segmentacao.json`
-   foi reconstruída das metas publicadas em 16/12/2026 (meta de cobertura de Heineken 600ml = Full; sem ela e com
-   Eisenbahn 600ml = Barracuda; sem as duas = Segmentada), com as correções da seção 4 e as rotas fora da base da
-   seção 5. Bate com o que o documento diz (AT só Segmentada; AN, AP, G1 e G2 com rotas Segmentada; A13–A16
-   Barracuda), mas **precisa ser conferida** com a planilha. O painel avisa em Regras > Dados e alertas enquanto
-   `provisoria` for `true`.
-2. **COB HEINEKEN** não publicado na API (pendência 1 das regras).
-3. **Outubro e novembro** sem itens de cerveja nos fechados (pendência 2 das regras): Detalhe do mês com esses meses
-   desabilitados e Estratégicos parcial.
-4. **Onde a IM marca o mês como fechado** (seção 9): a definir. O painel só lê prévia × oficial do `index.json`.
+1. **COB HEINEKEN** do mês vigente não publicado na API (pendência 1 das regras): outubro e novembro vêm do SAC.
+2. **Meta de cobertura diferente entre a API e o SAC** em dezembro (o Real bate em tudo): Eisenbahn 600ml 500 × 264
+   no total, em todas as gerências; Cervejas 600ml +39 (AN, G2, G3); Cervejas +8 (AN, G3, PA).
+3. **Onde a IM marca o mês como fechado** (seção 9): a definir. O painel só lê prévia × oficial do `index.json`.

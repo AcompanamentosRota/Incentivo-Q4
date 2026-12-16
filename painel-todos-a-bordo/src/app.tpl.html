@@ -67,6 +67,7 @@ footer{font-size:10.5px;color:var(--mut)}
 <div class="quadro"><div class="caixa" id="caixa"><div class="nav" id="nav"></div><main id="main"></main><footer id="rodape"></footer></div></div>
 <script>/*__MOTOR__*/</script>
 <script>const BASE_SEGMENTACAO_TAB = /*__BASE__*/;</script>
+<script>const HISTORICO_SAC_TAB = /*__HIST__*/;</script>
 <script>/*__ADAPTER__*/</script>
 <script>
 'use strict';
@@ -113,7 +114,7 @@ function tabela({ tab, rotulo, cols, totalSelo, aviso }) {
   // fonte do tamanho que cabe na coluna: mede o texto mais longo da linha de total (a de números maiores)
   const maior = Math.max(4, ...tab.total.itens.flatMap((x, i) => [x.meta, x.real, x.dif].map((v) => (M.formatar(v, casas[i]) || '').length)));
   $('caixa').style.setProperty('--fs', Math.max(10, Math.min(13, Math.floor((cw - 4) / (maior * 0.6)))) + 'px');
-  const h1 = `<th class="id" rowspan="2">${rotulo}</th>` + itens.map((k, i) => `<th colspan="${cols.length}" class="first ${i % 2 ? 'alt' : ''}">${esc(C.itens[k].rotulo)}${D.itens[k].pid ? '' : ' <span class="sd">· não publicado</span>'}</th>`).join('') + '<th rowspan="2" class="first">Status</th>';
+  const h1 = `<th class="id" rowspan="2">${rotulo}</th>` + itens.map((k, i) => `<th colspan="${cols.length}" class="first ${i % 2 ? 'alt' : ''}">${esc(C.itens[k].rotulo)}${D.itens[k].pid ? '' : ' <span class="sd">· mês vigente não publicado</span>'}</th>`).join('') + '<th rowspan="2" class="first">Status</th>';
   const h2 = itens.map(() => cols.map((h, i) => `<th class="${i ? '' : 'first'}">${h === 'Meta dia' && innerWidth < 1600 ? 'M. dia' : h}</th>`).join('')).join('');
   const tr = (l, cls, st) => `<tr class="${cls}"><td class="id" title="${esc(l.id)}">${esc(l.rotulo)}</td>${l.itens.map((x, i) => celulas(x, cols, casas[i])).join('')}<td class="first">${st}</td></tr>`;
   const grupo = `<colgroup><col style="width:${idW}px">${`<col style="width:${cw}px">`.repeat(nc)}<col style="width:${stW}px"></colgroup>`;
@@ -164,7 +165,7 @@ function draw() {
   const fil = filtrosDoBotao(D, botao, gc);
   if (aba === 'Rota' || aba === 'Supervisão') nav.append(sel('Gerência', gc, fil.gcs, 'Todas as gerências', (v) => { gc = v; sv = ''; }));
   if (aba === 'Rota') nav.append(sel('Supervisão', sv, fil.svs, 'Todas as supervisões', (v) => { sv = v; }));
-  const ms = mesesDoSeletor(D, botao);
+  const ms = mesesDoSeletor(D, botao, C, NIVEIS_DET[nivelDet]);
   if (det) {
     if (!ms.some((m) => m.anomes === mesDet && m.habilitado)) mesDet = (ms.find((m) => m.habilitado) || ms[0]).anomes;
     nav.append(sel('Nível', nivelDet, Object.keys(NIVEIS_DET).map((n) => ({ id: n, rotulo: n })), null, (v) => { nivelDet = v; }));
@@ -183,14 +184,15 @@ function draw() {
     tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, anomes: mesDet }), rotulo: { gc: 'Gerência', sv: 'Supervisão', rota: 'Rota' }[n], cols: ['Meta', 'Real', '%'] });
   } else if (aba === 'Estratégicos') {
     const e = tabelaEstrategicos(D);
-    const aviso = e.parcial ? `Parcial: ${e.mesesFaltando.map(nomeDoMes).join(' e ')} sem os itens de cerveja na API; status do ${TOTAL_BAND} só com o trimestre completo` : '';
+    const aviso = [e.doSAC.length ? `${e.doSAC.map(nomeDoMes).join(' e ')} do histórico do SAC` : '',
+                   e.parcial ? `Parcial: ${e.faltas.join('; ')} — status do ${TOTAL_BAND} só com o trimestre completo` : ''].filter(Boolean).join(' · ');
     tabela({ tab: e, rotulo: 'Gerência', cols: ['Meta', 'Real', 'Hoje', 'Dif', '%'], totalSelo: true, aviso });
   } else regras();
 }
 
 (async () => {
   const bruto = await carregarApi();
-  D = montarDados(bruto, BASE_SEGMENTACAO_TAB);
+  D = montarDados(bruto, BASE_SEGMENTACAO_TAB, C, HISTORICO_SAC_TAB);
   $('rodape').textContent = D.ok
     ? `Fonte: API do painel (AM_FAT_BND_ANALISE_META) · corte ${fmtDataHora(D.atualizadoEm)} · regras ${R.versao}`
     : 'Fonte: API do painel — indisponível';

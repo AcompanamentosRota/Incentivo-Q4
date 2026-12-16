@@ -54,7 +54,7 @@ function api(over) {
   };
 }
 const SEG = { provisoria: false, rotas: { X1: 'Full', X2: 'Barracuda', X3: 'Segmentada', Y1: 'Barracuda', Z1: 'Segmentada' } };
-const dados = (over, seg) => A.montarDados(api(over), seg || SEG);
+const dados = (over, seg, hist) => A.montarDados(api(over), seg || SEG, undefined, hist === undefined ? null : hist);
 
 test('CONFIG: itens, botões e a rota Full com os 5 itens (decisão de 16/12)', () => {
   assert.equal(Object.keys(A.CONFIG.itens).length, 9);
@@ -110,7 +110,7 @@ test('Rota: com o Heineken publicado, a Full bate', () => {
   const b = api();
   b.index.produtos = [...PRODUTOS, { id: 'heineken', agrupadores: ['Heineken'], extra: true }];
   for (const g of b.gerencias) for (const r of g.rotas) r.produtos.heineken = prod([1, 1, 0, 0], [3, 3, 0]);
-  const d = A.montarDados(b, SEG);
+  const d = A.montarDados(b, SEG, undefined, null);
   const t = A.tabelaDoNivel(d, { nivel: 'rota', botao: 'Barrafull' });
   assert.equal(t.linhas[0].status.estado, 'bateu');
   assert.equal(t.linhas[0].status.texto, M.STATUS.bateu);
@@ -155,7 +155,7 @@ test('Total da tabela: soma das linhas, % da soma e "N de M"', () => {
 
 test('Período de fechamento da API: sem Hoje e sem Meta dia', () => {
   const b = api(); b.index.mes_referencia.fechamento = true;
-  const t = A.tabelaDoNivel(A.montarDados(b, SEG), { nivel: 'rota', botao: 'Segmentada' });
+  const t = A.tabelaDoNivel(A.montarDados(b, SEG, undefined, null), { nivel: 'rota', botao: 'Segmentada' });
   assert.equal(t.linhas[0].itens[0].hoje, null);
   assert.equal(t.linhas[0].itens[0].metaDia, null);
 });
@@ -181,7 +181,7 @@ test('mesesDoSeletor: mês sem dado do botão fica desabilitado', () => {
 
 test('Estratégicos: soma os meses que têm o item; mês faltando deixa parcial e o Total Band Incompleto', () => {
   const e = A.tabelaEstrategicos(dados());
-  assert.deepEqual(e.mesesFaltando, ['202610', '202611']); // novembro só traz cervejas
+  assert.deepEqual(e.mesesFaltando, ['202610', '202611', '202612']); // novembro só traz cervejas; Heineken em nenhum
   assert.equal(e.parcial, true);
   const i = e.colunas.indexOf('cob_cervejas');
   assert.equal(e.total.itens[i].meta, 50 + 8);
@@ -195,7 +195,7 @@ test('Estratégicos: Total Band abaixo de 100% num item completo já é "não ba
   const b = api();
   b.fechados[202610] = b.fechados[202611];
   b.resumo.empresa.produtos.cervejas.cobertura.realizado = 1;
-  const e = A.tabelaEstrategicos(A.montarDados(b, SEG));
+  const e = A.tabelaEstrategicos(A.montarDados(b, SEG, undefined, null));
   assert.equal(e.total.status.estado, 'nao');
 });
 
@@ -220,7 +220,7 @@ test('filtrosDoBotao: gerências e supervisões do botão', () => {
 test('alertasDaTela: item não publicado, fechado sem cerveja, prévia e rotas fora da base', () => {
   const al = A.alertasDaTela(dados()).join('\n');
   assert.match(al, /COB HEINEKEN/);
-  assert.match(al, /Outubro\/26: o fechamento não traz/);
+  assert.match(al, /Outubro\/26: sem dados de/);
   assert.match(al, /Novembro\/26 está em prévia/);
   assert.match(al, /X9/);
   assert.doesNotMatch(al, /pendência|premissa/i);
@@ -229,7 +229,7 @@ test('alertasDaTela: item não publicado, fechado sem cerveja, prévia e rotas f
 test('API fora do ar: nada é calculado e o motivo aparece', async () => {
   const b = await A.carregarApi('./x/', async () => ({ status: 500 }));
   assert.equal(b.ok, false);
-  const d = A.montarDados(b, SEG);
+  const d = A.montarDados(b, SEG, undefined, null);
   assert.equal(d.ok, false);
   assert.match(A.alertasDaTela(d)[0], /API indisponível/);
 });
@@ -257,6 +257,57 @@ test('base de segmentação do repositório: só grupos válidos, só códigos d
   for (const r of ['A13', 'A14', 'A15', 'A16']) assert.equal(seg.rotas[r], 'Barracuda');
   // rotas fora da base em 16/12 (regras, seção 5)
   for (const r of ['331', 'C28', 'G11', 'I19', 'P11', 'T29']) assert.equal(seg.rotas[r], undefined);
+  assert.equal(seg.provisoria, false);
+  assert.equal(Object.keys(seg.rotas).length, 198);
+});
+
+// histórico do SAC: outubro só por gerência (fictício)
+const HIST = { fonte: 'SAC (teste)', meses: { 202610: {
+  cob_cervejas: { gerencias: { GX: [10, 12], GY: [5, 5] }, empresa: [20, 21] },
+  cob_heineken: { gerencias: { GX: [4, 4] }, empresa: [4, 4] },
+  cob_heineken_600: { gerencias: { GX: [2, 2] }, empresa: [2, 2] },
+  cob_eisenbahn_600: { gerencias: { GX: [1, 1] }, empresa: [1, 1] },
+  cob_cervejas_600: { gerencias: { GX: [3, 3] }, empresa: [3, 3] } } } };
+
+test('histórico do SAC: mês fechado sem o item na API vem do SAC, só gerência e empresa', () => {
+  const d = dados(null, null, HIST);
+  assert.deepEqual(d.meses[0].doSAC.sort(), [...A.CONFIG.estrategicos].sort());
+  const gc = A.tabelaDoNivel(d, { nivel: 'gc', botao: 'Barrafull', anomes: '202610' });
+  assert.deepEqual([gc.linhas[0].itens[0].meta, gc.linhas[0].itens[0].real], [10, 12]);
+  // supervisão e rota sem fonte no mês do SAC: nunca zero, nunca "Bateu!"
+  const sv = A.tabelaDoNivel(d, { nivel: 'sv', botao: 'Barrafull', anomes: '202610' });
+  assert.equal(sv.linhas[0].itens[0].disponivel, false);
+  assert.notEqual(sv.linhas[0].status.estado, 'bateu');
+  assert.equal(A.mesesDoSeletor(d, 'Barrafull', undefined, 'gc').find((m) => m.anomes === '202610').habilitado, true);
+  assert.equal(A.mesesDoSeletor(d, 'Barrafull', undefined, 'sv').find((m) => m.anomes === '202610').habilitado, false);
+  assert.match(A.alertasDaTela(d).join('\n'), /histórico do SAC/);
+});
+
+test('histórico do SAC: fechado da API com o item continua valendo (o SAC não sobrepõe)', () => {
+  const d = dados(null, null, { meses: { 202611: { cob_cervejas: { gerencias: { GX: [99, 99] }, empresa: [99, 99] } } } });
+  const gc = A.tabelaDoNivel(d, { nivel: 'gc', botao: 'Barrafull', anomes: '202611' });
+  assert.equal(gc.linhas[0].itens[0].meta, 8);
+});
+
+test('Estratégicos com o histórico: soma out (SAC) + nov (API) + dez; Heineken de dez faltando segura o status', () => {
+  const e = A.tabelaEstrategicos(dados(null, null, HIST));
+  const i = e.colunas.indexOf('cob_cervejas');
+  assert.equal(e.total.itens[i].meta, 20 + 8 + 50);
+  assert.deepEqual(e.doSAC, ['202610']);
+  assert.ok(e.faltando.cob_heineken.includes('202612'));
+  assert.equal(e.total.status.estado, 'incompleto');
+});
+
+test('historico_sac.json do repositório: out e nov, 16 gerências, soma das gerências = total', () => {
+  const h = require('../data/historico_sac.json');
+  assert.deepEqual(Object.keys(h.meses), ['202610', '202611']);
+  for (const m of Object.values(h.meses)) {
+    for (const k of A.CONFIG.estrategicos) {
+      const it = m[k];
+      assert.equal(Object.keys(it.gerencias).length, 16);
+      for (const j of [0, 1]) assert.equal(Object.values(it.gerencias).reduce((a, p) => a + (p[j] || 0), 0), it.empresa[j]);
+    }
+  }
 });
 
 test('tela: nenhuma regra nem número de regra digitado no template', () => {
