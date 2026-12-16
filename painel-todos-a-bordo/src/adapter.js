@@ -87,7 +87,7 @@ function localizarItens(index, cfg) {
  * Devolve { grupoRota: {id: grupo}, classeGC: {gc: botão}, botoesSV: {sv: [botões]}, botaoRota: {id: botão},
  *           foraDaBase: [ids], semApi: [ids], invalidas: [ids] }.
  */
-function classificar(seg, rotasApi, cfg) {
+function classificar(seg, rotasApi, cfg, temHNK) {
   cfg = cfg || CONFIG;
   const base = ehObjeto(seg) && ehObjeto(seg.rotas) ? seg.rotas : {};
   const validos = Object.keys(cfg.itensDaRota);
@@ -96,6 +96,13 @@ function classificar(seg, rotasApi, cfg) {
   for (const [id, g] of Object.entries(base)) {
     if (validos.includes(g)) grupoRota[id] = g; else invalidas.push(id);
   }
+  // Rota Full sem meta de Heineken é Barracuda (decisão de 16/12/2026, Fernandes). Só se confere quando a função
+  // existe (há ao menos um item de Heineken publicado).
+  const semHNK = [];
+  if (typeof temHNK === 'function') {
+    for (const r of rotasApi) if (grupoRota[r.id] === 'Full' && !temHNK(r)) { grupoRota[r.id] = 'Barracuda'; semHNK.push(r.id); }
+  }
+  semHNK.sort();
   const naApi = new Set(rotasApi.map((r) => r.id));
   const semApi = Object.keys(grupoRota).filter((id) => !naApi.has(id)).sort();
   const foraDaBase = rotasApi.filter((r) => !grupoRota[r.id]).map((r) => r.id).sort();
@@ -115,14 +122,15 @@ function classificar(seg, rotasApi, cfg) {
   for (const r of rotasApi) {
     const g = grupoRota[r.id];
     if (!g) continue;
-    const b = g === 'Segmentada' ? 'Segmentada' : classeGC[r.gc];
+    // o botão da rota é o grupo DELA (decisão de 16/12/2026): Barracuda de gerência Barrafull fica em Barracuda
+    const b = { Full: 'Barrafull', Barracuda: 'Barracuda', Segmentada: 'Segmentada' }[g];
     botaoRota[r.id] = b;
     const l = (botoesSV[r.sv] = botoesSV[r.sv] || []);
     if (!l.includes(b)) l.push(b);
   }
   const ordem = Object.keys(cfg.botoes);
   for (const sv of Object.keys(botoesSV)) botoesSV[sv].sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b));
-  return { grupoRota, classeGC, botoesSV, botaoRota, foraDaBase, semApi, invalidas };
+  return { grupoRota, classeGC, botoesSV, botaoRota, foraDaBase, semApi, invalidas, semHNK };
 }
 
 /* ═══ leitura dos blocos da API ═════════════════════════════════════════════════════════════════════════════ */
@@ -256,7 +264,11 @@ function montarDados(bruto, seg, cfg, hist) {
   const ref = ehObjeto(index.mes_referencia) ? index.mes_referencia : {};
   const itens = localizarItens(index, cfg);
   const viv = unidadesVigentes(bruto.resumo, bruto.gerencias);
-  const classe = classificar(seg, viv.rotas, cfg);
+  const pidsHNK = ['cob_heineken', 'cob_heineken_600'].filter((k) => cfg.itens[k]).map((k) => itens[k].pid).filter(Boolean);
+  const temHNK = pidsHNK.length
+    ? (r) => pidsHNK.some((pid) => { const b = blocoVigente(r.produtos, pid, 'cobertura'); return !!b && numero(b.meta) && b.meta > 0; })
+    : null;
+  const classe = classificar(seg, viv.rotas, cfg, temHNK);
 
   const porMes = {};
   // mês de referência da API (inclusive no período de fechamento, quando ela mostra o mês anterior)
@@ -498,6 +510,7 @@ function alertasDaTela(dados, cfg) {
   }
   if (dados.seg.provisoria) a.push(`Base de segmentação provisória — ${dados.seg.fonte}`);
   if (dados.seg.semApi.length) a.push(`Rotas da base de segmentação que não estão na API: ${dados.seg.semApi.join(', ')}.`);
+  if (dados.seg.semHNK.length) a.push(`Rotas Full na base sem meta de Heineken no mês, tratadas como Barracuda: ${dados.seg.semHNK.join(', ')}.`);
   if (dados.seg.invalidas.length) a.push(`Rotas da base com grupo inválido (ignoradas): ${dados.seg.invalidas.join(', ')}.`);
   if (dados.seg.foraDaBase.length) {
     a.push(`${dados.seg.foraDaBase.length} rotas da API fora da base, sem linha própria (contam no total da supervisão e da gerência): ${dados.seg.foraDaBase.join(', ')}.`);

@@ -82,7 +82,7 @@ test('localizarItens: agrupador em dois produtos não é adivinhado', () => {
 test('classificar: classe da gerência pelas rotas da base; rota fora da base sem linha', () => {
   const d = dados();
   assert.deepEqual(d.seg.classeGC, { GX: 'Barrafull', GY: 'Barracuda', GZ: 'Segmentada' });
-  assert.equal(d.seg.botaoRota.X2, 'Barrafull'); // Barracuda dentro de gerência com rota Full
+  assert.equal(d.seg.botaoRota.X2, 'Barracuda'); // o botão é o grupo da rota, mesmo em gerência Barrafull
   assert.equal(d.seg.botaoRota.X3, 'Segmentada');
   assert.deepEqual(d.seg.foraDaBase, ['X9']);
   assert.deepEqual(d.seg.botoesSV['SV.GX.2'], ['Segmentada']);
@@ -99,11 +99,13 @@ test('classificar: rota da base fora da API e grupo inválido viram alerta', () 
 
 test('Rota: Full sem Heineken publicado fica Incompleto; Barracuda não depende do Heineken', () => {
   const t = A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Barrafull' });
-  assert.deepEqual(t.linhas.map((l) => l.id), ['X1', 'X2']);
+  assert.deepEqual(t.linhas.map((l) => l.id), ['X1']);
   assert.equal(t.linhas[0].status.estado, 'incompleto');
-  assert.equal(t.linhas[1].status.estado, 'nao');
+  const x2 = A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Barracuda' });
+  assert.deepEqual(x2.linhas.map((l) => l.id), ['X2', 'Y1']);
+  assert.equal(x2.linhas[0].status.estado, 'nao');
   const y = A.tabelaDoNivel(dados({ Y1: tudo([10, 12, 0, 0], [10, 11, 0]) }), { nivel: 'rota', botao: 'Barracuda' });
-  assert.equal(y.linhas[0].status.estado, 'bateu');
+  assert.equal(y.linhas.find((l) => l.id === 'Y1').status.estado, 'bateu');
 });
 
 test('Rota: com o Heineken publicado, a Full bate', () => {
@@ -120,8 +122,9 @@ test('Rota: item sem meta não conta e não mostra realizado', () => {
   const d = dados({ Y1: { ...tudo([10, 12, 0, 0], [10, 11, 0]), eisenbahn_600: prod([0, 0, 0, 0], [null, 2, 0]) } });
   const t = A.tabelaDoNivel(d, { nivel: 'rota', botao: 'Barracuda' });
   const i = t.colunas.indexOf('cob_eisenbahn_600');
-  assert.equal(t.linhas[0].itens[i].temMeta, false);
-  assert.equal(t.linhas[0].status.estado, 'bateu');
+  const y1 = t.linhas.find((l) => l.id === 'Y1');
+  assert.equal(y1.itens[i].temMeta, false);
+  assert.equal(y1.status.estado, 'bateu');
 });
 
 test('Rota: filtros de gerência e supervisão', () => {
@@ -143,13 +146,13 @@ test('Gerência: só as da classe do botão; Segmentada só a gerência só Segm
 });
 
 test('Total da tabela: soma das linhas, % da soma e "N de M"', () => {
-  const t = A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Barrafull' });
+  const t = A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Barracuda' }); // X2 + Y1
   const i = t.colunas.indexOf('cob_cervejas');
   assert.equal(t.total.itens[i].meta, 20);
-  assert.equal(t.total.itens[i].real, 15);
-  assert.equal(t.total.itens[i].pct, (15 + 1) / 20 * 100);
-  assert.equal(t.total.texto, '0 de 2');
-  // meta dia de cobertura do total é recalculada sobre a soma: (20 − 15) ÷ 5 = 1
+  assert.equal(t.total.itens[i].real, 16);
+  assert.equal(t.total.itens[i].pct, (16 + 1) / 20 * 100);
+  assert.equal(t.total.texto, '1 de 2');
+  // meta dia de cobertura do total é recalculada sobre a soma: (20 − 16) ÷ 5 = 0,8, para cima
   assert.equal(t.total.itens[i].metaDia, 1);
 });
 
@@ -323,4 +326,14 @@ test('build: HTML gerado embute motor, adaptador e base, e está em dia com a fo
   assert.ok(html.includes(fs.readFileSync(path.join(raiz, 'src/motor.js'), 'utf8')));
   assert.ok(html.includes(fs.readFileSync(path.join(raiz, 'src/adapter.js'), 'utf8')));
   assert.doesNotMatch(html, /\/\*__[A-Z_]+__\*\//);
+});
+
+test('rota Full sem meta de Heineken vira Barracuda (botão, itens e alerta)', () => {
+  const d = dados({ X1: { ...tudo([10, 10, 0, 0], [10, 10, 0]), heineken_600: prod([0, 0, 0, 0], [null, 0, 0]) } });
+  assert.equal(d.seg.grupoRota.X1, 'Barracuda');
+  assert.equal(d.seg.botaoRota.X1, 'Barracuda');
+  assert.deepEqual(d.seg.semHNK, ['X1']);
+  assert.equal(d.seg.classeGC.GX, 'Barracuda');
+  assert.deepEqual(A.itensQueContam(d, 'rota', 'X1', 'Barracuda'), A.CONFIG.itensDaRota.Barracuda);
+  assert.match(A.alertasDaTela(d).join('\n'), /sem meta de Heineken.*X1/);
 });

@@ -33,9 +33,9 @@ cd backend && python scripts/servir.py   # http://localhost:8000/todos-a-bordo.h
   "Bateu!" sem ele. Publicar o agrupador `Heineken` nos agrupadores extras do `ajustes.json` basta: o painel o acha
   sozinho.
 - **Grupos** (seção 3): a rota tem o grupo da base. A gerência é **Barrafull** se tem rota Full, **Barracuda** se tem
-  rota Barracuda e nenhuma Full, **Segmentada** se só tem rotas Segmentada. O botão de uma rota é Segmentada quando
-  ela é Segmentada e, senão, a classe da gerência dela (a rota Barracuda de uma gerência Barrafull aparece em
-  Barrafull, com as colunas de Heineken em "–"). A supervisão aparece em todos os botões das rotas dela.
+  rota Barracuda e nenhuma Full, **Segmentada** se só tem rotas Segmentada. O botão de uma rota é o grupo **dela**
+  (Full → Barrafull, Barracuda → Barracuda, Segmentada → Segmentada), mesmo dentro de gerência Barrafull, e rota Full
+  da base **sem meta de Heineken** no mês é tratada como Barracuda (decisões de 16/12/2026), com aviso. A supervisão aparece em todos os botões das rotas dela.
 - **O que conta no "Bateu!"**: rota — os itens do grupo dela (`CONFIG.itensDaRota`); gerência — os itens do botão;
   supervisão — os itens de todos os botões em que aparece (⚠️ supervisão mista, seção 3).
 - **Números de supervisão, gerência e Total Band** vêm dos blocos da API como estão (incluem as rotas fora da base,
