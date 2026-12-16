@@ -1400,8 +1400,11 @@ test('etapa 41: o ajustes.json publicado no repositório traz o mesmo 20 do padr
   const fs = require('fs'), path = require('path');
   const arq = path.join(__dirname, '../../frontend/ajustes.json');
   const pub = JSON.parse(fs.readFileSync(arq, 'utf8'));          // um único objeto JSON: JSON.parse já exige isso
-  assert.equal(pub.regras.gatilhoPontos.RT, A.MotorPadrao.gatilhoPontos.RT);
-  assert.equal(pub.regras.gatilhoPontos.SV, A.MotorPadrao.gatilhoPontos.SV);
+  // desde 16/12/2026 o publicado traz `"regras": {}` (sem gatilhoPontos): vale o padrão do motor, que é o mesmo 20.
+  // Se o arquivo voltar a trazer o gatilho, ele tem de ser igual ao padrão.
+  const gp = pub.regras && pub.regras.gatilhoPontos;
+  if (gp && gp.RT !== undefined) assert.equal(gp.RT, A.MotorPadrao.gatilhoPontos.RT);
+  if (gp && gp.SV !== undefined) assert.equal(gp.SV, A.MotorPadrao.gatilhoPontos.SV);
   const aj = await comAjustes(JSON.stringify(pub), undefined, () => carregarAjustes(CONFIG));
   const regras = JSON.parse(JSON.stringify(A.MotorPadrao));
   aplicarAjustes(aj.ativo, JSON.parse(JSON.stringify(CONFIG)), regras);
