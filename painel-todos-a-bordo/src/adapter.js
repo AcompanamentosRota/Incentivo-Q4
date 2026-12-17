@@ -368,6 +368,16 @@ function montarLinha(dados, anomes, nivel, id, rotulo, colunas, contam, cfg) {
 }
 
 /** Linha de total: soma as linhas (motor.somar) e calcula; a meta dia de volume é a soma das exibidas. */
+/**
+ * Busca por rota (pedido do Fernandes, 17/12/2026): parte do código, sem diferenciar maiúscula e sem espaços.
+ * Busca vazia deixa tudo passar.
+ */
+function casaBusca(id, busca) {
+  const n = (t) => String(t == null ? '' : t).toLowerCase().replace(/\s+/g, '');
+  const b = n(busca);
+  return !b || n(id).includes(b);
+}
+
 function linhaTotal(dados, anomes, linhas, colunas, rotulo, cfg) {
   const M = MotorAqui();
   const ctx = ctxDoMes(dados, anomes);
@@ -382,7 +392,8 @@ function linhaTotal(dados, anomes, linhas, colunas, rotulo, cfg) {
 
 /**
  * Tabela de uma aba de nível (Rota, Supervisão, Gerência) ou do Detalhe do mês.
- *   filtro: { nivel: 'rota'|'sv'|'gc', botao, gc, sv, anomes }
+ *   filtro: { nivel: 'rota'|'sv'|'gc', botao, gc, sv, busca, anomes }
+ *   gc filtra também o nível gerência (filtro da aba Gerência); busca vale só para rota (parte do código).
  * Devolve { colunas: [chaves], linhas, total, nome } — todas as linhas (a página é recortada por `fatiar`).
  */
 function tabelaDoNivel(dados, filtro, cfg) {
@@ -395,7 +406,8 @@ function tabelaDoNivel(dados, filtro, cfg) {
   let linhas = [];
   if (nivel === 'rota') {
     linhas = est.rotas
-      .filter((r) => seg.botaoRota[r.id] === botao && (!filtro.gc || r.gc === filtro.gc) && (!filtro.sv || r.sv === filtro.sv))
+      .filter((r) => seg.botaoRota[r.id] === botao && (!filtro.gc || r.gc === filtro.gc) && (!filtro.sv || r.sv === filtro.sv)
+        && casaBusca(r.id, filtro.busca))
       .sort((a, b) => ordenarCodigo(a.id, b.id))
       .map((r) => montarLinha(dados, anomes, 'rota', r.id, r.id, colunas, itensQueContam(dados, 'rota', r.id, botao, cfg), cfg));
   } else if (nivel === 'sv') {
@@ -405,7 +417,7 @@ function tabelaDoNivel(dados, filtro, cfg) {
       .map((sv) => montarLinha(dados, anomes, 'sv', sv, svRotulo(sv), colunas, itensQueContam(dados, 'sv', sv, botao, cfg), cfg));
   } else {
     linhas = est.ordemGC
-      .filter((gc) => seg.classeGC[gc] === botao)
+      .filter((gc) => seg.classeGC[gc] === botao && (!filtro.gc || gc === filtro.gc))
       .map((gc) => montarLinha(dados, anomes, 'gc', gc, est.nomesGC[gc] || gc, colunas, itensQueContam(dados, 'gc', gc, botao, cfg), cfg));
   }
   const nome = { rota: 'rotas', sv: 'supervisões', gc: 'gerências' }[nivel];
@@ -476,7 +488,9 @@ function filtrosDoBotao(dados, botao, gc) {
   const gcs = est.ordemGC.filter((g) => rotas.some((r) => r.gc === g)).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
   const svs = [...new Set(rotas.filter((r) => !gc || r.gc === gc).map((r) => r.sv))].sort(ordenarCodigo)
     .map((s) => ({ id: s, rotulo: svRotulo(s) }));
-  return { gcs, svs };
+  // aba Gerência: as gerências da classe do botão (as mesmas linhas da tabela), não as das rotas
+  const gcsClasse = est.ordemGC.filter((g) => dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
+  return { gcs, svs, gcsClasse };
 }
 
 /**
@@ -534,5 +548,5 @@ function alertasDaTela(dados, cfg) {
 if (typeof module === 'object' && module.exports) {
   module.exports = { CONFIG, TRACO, TOTAL_BAND, localizarItens, classificar, blocoVigente, itemDoFechado, unidadesVigentes,
                      carregarApi, montarDados, itemDoHistorico, ctxDoMes, itensQueContam, tabelaDoNivel, tabelaEstrategicos, fatiar,
-                     casasDoItem, filtrosDoBotao, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
+                     casasDoItem, filtrosDoBotao, casaBusca, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
 }

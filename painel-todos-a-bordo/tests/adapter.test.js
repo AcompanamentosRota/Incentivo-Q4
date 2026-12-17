@@ -132,6 +132,21 @@ test('Rota: filtros de gerência e supervisão', () => {
   assert.deepEqual(A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Segmentada', sv: 'SV.GX.2' }).linhas.map((l) => l.id), ['X3']);
 });
 
+test('Gerência: filtro de gerência só deixa a escolhida e o total soma só ela', () => {
+  const t = A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Barracuda', gc: 'GY' });
+  assert.deepEqual(t.linhas.map((l) => l.id), ['GY']);
+  assert.equal(A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Barracuda', gc: 'GZ' }).linhas.length, 0);
+  assert.deepEqual(A.filtrosDoBotao(dados(), 'Segmentada').gcsClasse.map((g) => g.id), ['GZ']);
+});
+
+test('Rota: busca por parte do código, sem maiúscula nem espaço', () => {
+  assert.deepEqual(A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Segmentada', busca: ' x3 ' }).linhas.map((l) => l.id), ['X3']);
+  assert.equal(A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Segmentada', busca: 'nada' }).linhas.length, 0);
+  assert.equal(A.casaBusca('R111', ''), true);
+  assert.equal(A.casaBusca('R111', 'r 11'), true);
+  assert.equal(A.casaBusca('R111', '12'), false);
+});
+
 test('Supervisão: números do bloco da API (inclui rota fora da base) e itens de todos os botões em que aparece', () => {
   const d = dados();
   const t = A.tabelaDoNivel(d, { nivel: 'sv', botao: 'Segmentada' });
