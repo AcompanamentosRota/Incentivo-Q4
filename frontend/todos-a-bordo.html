@@ -24,7 +24,6 @@ header img{display:block}
 .seg{display:flex;gap:2px;padding:2px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05)}
 .seg button{border:0;background:transparent;border-radius:999px}
 .seg button[aria-pressed=true]{background:var(--gold)}
-.vsbtn{margin-left:10px;border-radius:999px;padding:5px 15px;font-weight:700;border-color:var(--gold)}
 button,select{font:inherit;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:3px 9px;cursor:pointer}
 select option{background:#0b2441}
 select option:disabled{color:#6f8399}
@@ -2102,11 +2101,11 @@ if (typeof module === 'object' && module.exports) {
 const M = MotorTAB, R = M.REGRAS, C = CONFIG;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ABAS = ['Rota', 'Supervisão', 'Gerência', 'Detalhe do mês', 'Regras'];
+const ABAS = ['Estratégicos', 'Gerência', 'Supervisão', 'Rota', 'Detalhe do mês', 'Regras'];
 const NIVEL = { Rota: 'rota', 'Supervisão': 'sv', 'Gerência': 'gc' };
 const NIVEIS_DET = { 'Gerências': 'gc', 'Supervisões': 'sv', 'Rotas': 'rota' };
 let visaoEstr = 'acumulado';
-let D = null, aba = 'Rota', botao = Object.keys(C.botoes)[0], gc = '', sv = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
+let D = null, aba = ABAS[0], botao = Object.keys(C.botoes)[0], gc = '', sv = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
 
 /* ─── células: só formatação do motor, nenhuma conta ─── */
 const num = (v, casas) => { const t = M.formatar(v, casas); return t === null ? TRACO : t; };
@@ -2186,9 +2185,8 @@ function draw() {
   if (!D || !D.ok) { nav.replaceChildren(); $('main').innerHTML = `<div class="erro">${esc(alertasDaTela(D)[0])}</div>`; return; }
   const vai = (a) => btn(a, a === aba, () => { aba = a; pag = 1; draw(); });
   const seg = document.createElement('div'); seg.className = 'seg'; seg.append(...ABAS.map(vai));
-  const vs = vai('Estratégicos'); vs.className = 'vsbtn';
   const sp = document.createElement('span'); sp.className = 'sp';
-  nav.replaceChildren(seg, vs, sp);
+  nav.replaceChildren(seg, sp);
   const det = aba === 'Detalhe do mês';
   if (NIVEL[aba] || det) for (const b of Object.keys(C.botoes)) nav.append(btn(b, b === botao, () => { botao = b; gc = sv = ''; pag = 1; draw(); }));
   const fil = filtrosDoBotao(D, botao, gc);
