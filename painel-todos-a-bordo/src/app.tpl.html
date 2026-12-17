@@ -77,6 +77,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const ABAS = ['Rota', 'Supervisão', 'Gerência', 'Detalhe do mês', 'Regras'];
 const NIVEL = { Rota: 'rota', 'Supervisão': 'sv', 'Gerência': 'gc' };
 const NIVEIS_DET = { 'Gerências': 'gc', 'Supervisões': 'sv', 'Rotas': 'rota' };
+let visaoEstr = 'acumulado';
 let D = null, aba = 'Rota', botao = Object.keys(C.botoes)[0], gc = '', sv = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
 
 /* ─── células: só formatação do motor, nenhuma conta ─── */
@@ -165,13 +166,14 @@ function draw() {
   const fil = filtrosDoBotao(D, botao, gc);
   if (aba === 'Rota' || aba === 'Supervisão') nav.append(sel('Gerência', gc, fil.gcs, 'Todas as gerências', (v) => { gc = v; sv = ''; }));
   if (aba === 'Rota') nav.append(sel('Supervisão', sv, fil.svs, 'Todas as supervisões', (v) => { sv = v; }));
+  if (aba === 'Estratégicos') for (const [v, t] of [['acumulado', 'Acumulado do trimestre'], ['mes', 'Mês atual']]) nav.append(btn(t, v === visaoEstr, () => { visaoEstr = v; pag = 1; draw(); }));
   const ms = mesesDoSeletor(D, botao, C, NIVEIS_DET[nivelDet]);
   if (det) {
     if (!ms.some((m) => m.anomes === mesDet && m.habilitado)) mesDet = (ms.find((m) => m.habilitado) || ms[0]).anomes;
     nav.append(sel('Nível', nivelDet, Object.keys(NIVEIS_DET).map((n) => ({ id: n, rotulo: n })), null, (v) => { nivelDet = v; }));
     nav.append(sel('Mês', mesDet, ms.map((m) => ({ id: m.anomes, rotulo: m.rotulo, habilitado: m.habilitado })), null, (v) => { mesDet = v; }));
   }
-  const mesInfo = aba === 'Estratégicos' ? `Acumulado ${D.meses[0].rotulo} a ${D.meses[D.meses.length - 1].rotulo}`
+  const mesInfo = aba === 'Estratégicos' ? (visaoEstr === 'mes' ? 'Mês: ' + D.ref.rotulo : `Acumulado ${D.meses[0].rotulo} a ${D.meses[D.meses.length - 1].rotulo}`)
     : aba === 'Regras' ? '' : 'Mês: ' + (det ? nomeDoMes(mesDet) : D.ref.rotulo);
   $('info').innerHTML = (D.simulado ? '<span class="flag">DADOS SIMULADOS</span><br>' : '')
     + `Corte: ${esc(fmtDataHora(D.atualizadoEm))}<br>${esc(mesInfo)}`;
@@ -183,9 +185,10 @@ function draw() {
     const n = NIVEIS_DET[nivelDet];
     tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, anomes: mesDet }), rotulo: { gc: 'Gerência', sv: 'Supervisão', rota: 'Rota' }[n], cols: ['Meta', 'Real', '%'] });
   } else if (aba === 'Estratégicos') {
-    const e = tabelaEstrategicos(D);
-    const aviso = [e.doSAC.length ? `${e.doSAC.map(nomeDoMes).join(' e ')} do histórico do SAC` : '',
-                   e.parcial ? `Parcial: ${e.faltas.join('; ')} — status do ${TOTAL_BAND} só com o trimestre completo` : ''].filter(Boolean).join(' · ');
+    const e = tabelaEstrategicos(D, C, visaoEstr);
+    const aviso = [e.visao === 'mes' ? `Só ${D.ref.rotulo}: para o incentivo vale o acumulado do trimestre` : '',
+                   e.doSAC.length ? `${e.doSAC.map(nomeDoMes).join(' e ')} do histórico do SAC` : '',
+                   e.parcial ? `Parcial: ${e.faltas.join('; ')} — status do ${TOTAL_BAND} só com ${e.visao === 'mes' ? 'o mês' : 'o trimestre'} completo` : ''].filter(Boolean).join(' · ');
     tabela({ tab: e, rotulo: 'Gerência', cols: ['Meta', 'Real', 'Hoje', 'Dif', '%'], totalSelo: true, aviso });
   } else regras();
 }
