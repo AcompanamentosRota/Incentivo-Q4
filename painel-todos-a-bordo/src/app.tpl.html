@@ -26,6 +26,8 @@ header img{display:block}
 .seg button[aria-pressed=true]{background:var(--gold)}
 button,select{font:inherit;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:3px 9px;cursor:pointer}
 select option{background:#0b2441}
+input[type=search]{font:inherit;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:3px 9px;width:130px}
+input[type=search]::placeholder{color:#9fb3c8}
 select option:disabled{color:#6f8399}
 button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#2b1d00;font-weight:700}
 button:disabled{opacity:.35;cursor:default}
@@ -77,7 +79,7 @@ const ABAS = ['Estratégicos', 'Gerência', 'Supervisão', 'Rota', 'Detalhe do m
 const NIVEL = { Rota: 'rota', 'Supervisão': 'sv', 'Gerência': 'gc' };
 const NIVEIS_DET = { 'Gerências': 'gc', 'Supervisões': 'sv', 'Rotas': 'rota' };
 let visaoEstr = 'acumulado';
-let D = null, aba = ABAS[0], botao = Object.keys(C.botoes)[0], gc = '', sv = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
+let D = null, aba = ABAS[0], botao = Object.keys(C.botoes)[0], gc = '', sv = '', busca = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
 
 /* ─── células: só formatação do motor, nenhuma conta ─── */
 const num = (v, casas) => { const t = M.formatar(v, casas); return t === null ? TRACO : t; };
@@ -152,18 +154,27 @@ function regras() {
     + `<h3>Dados e alertas</h3><ul class="al">${al.length ? al.map((a) => `<li>${esc(a)}</li>`).join('') : '<li>Nenhum alerta.</li>'}</ul></div>`;
 }
 
+/* busca por rota: redesenha a cada tecla e devolve o foco e o cursor à caixa */
+function caixaBusca() {
+  const e = document.createElement('input'); e.type = 'search'; e.id = 'busca'; e.placeholder = 'Buscar rota';
+  e.setAttribute('aria-label', 'Buscar rota'); e.value = busca; e.autocomplete = 'off';
+  e.oninput = () => { busca = e.value; pag = 1; const c = e.selectionStart; draw(); const n = $('busca'); if (n) { n.focus(); n.setSelectionRange(c, c); } };
+  return e;
+}
 function draw() {
   const nav = $('nav');
   if (!D || !D.ok) { nav.replaceChildren(); $('main').innerHTML = `<div class="erro">${esc(alertasDaTela(D)[0])}</div>`; return; }
-  const vai = (a) => btn(a, a === aba, () => { aba = a; pag = 1; draw(); });
+  const vai = (a) => btn(a, a === aba, () => { aba = a; gc = sv = busca = ''; pag = 1; draw(); });
   const seg = document.createElement('div'); seg.className = 'seg'; seg.append(...ABAS.map(vai));
   const sp = document.createElement('span'); sp.className = 'sp';
   nav.replaceChildren(seg, sp);
   const det = aba === 'Detalhe do mês';
-  if (NIVEL[aba] || det) for (const b of Object.keys(C.botoes)) nav.append(btn(b, b === botao, () => { botao = b; gc = sv = ''; pag = 1; draw(); }));
+  if (NIVEL[aba] || det) for (const b of Object.keys(C.botoes)) nav.append(btn(b, b === botao, () => { botao = b; gc = sv = busca = ''; pag = 1; draw(); }));
   const fil = filtrosDoBotao(D, botao, gc);
   if (aba === 'Rota' || aba === 'Supervisão') nav.append(sel('Gerência', gc, fil.gcs, 'Todas as gerências', (v) => { gc = v; sv = ''; }));
   if (aba === 'Rota') nav.append(sel('Supervisão', sv, fil.svs, 'Todas as supervisões', (v) => { sv = v; }));
+  if (aba === 'Gerência') nav.append(sel('Gerência', gc, fil.gcsClasse, 'Todas as gerências', (v) => { gc = v; }));
+  if (aba === 'Rota') nav.append(caixaBusca());
   if (aba === 'Estratégicos') for (const [v, t] of [['acumulado', 'Acumulado do trimestre'], ['mes', 'Mês atual']]) nav.append(btn(t, v === visaoEstr, () => { visaoEstr = v; pag = 1; draw(); }));
   const ms = mesesDoSeletor(D, botao, C, NIVEIS_DET[nivelDet]);
   if (det) {
@@ -178,7 +189,7 @@ function draw() {
   const cheias = ['Meta', 'Real', 'Meta dia', 'Hoje', 'Dif', '%'];
   if (NIVEL[aba]) {
     const n = NIVEL[aba];
-    tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, gc: n === 'gc' ? '' : gc, sv: n === 'rota' ? sv : '' }), rotulo: aba, cols: cheias });
+    tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, gc, sv: n === 'rota' ? sv : '', busca: n === 'rota' ? busca : '' }), rotulo: aba, cols: cheias });
   } else if (det) {
     const n = NIVEIS_DET[nivelDet];
     tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, anomes: mesDet }), rotulo: { gc: 'Gerência', sv: 'Supervisão', rota: 'Rota' }[n], cols: ['Meta', 'Real', '%'] });
