@@ -418,11 +418,14 @@ function tabelaDoNivel(dados, filtro, cfg) {
  * o Total Band não ganha "Bateu!" enquanto faltar mês (estado 'incompleto'). Total Band = resumo da empresa (todas
  * as rotas com meta no item, inclusive Segmentada e fora da base: ⚠️ seção 6).
  */
-function tabelaEstrategicos(dados, cfg) {
+function tabelaEstrategicos(dados, cfg, visao) {
   cfg = cfg || CONFIG;
   const M = MotorAqui();
   const colunas = cfg.estrategicos;
-  const meses = dados.meses.filter((m) => m.estado !== 'futuro');
+  // visão 'mes' (pedido do Fernandes, 17/12/2026): só o mês vigente, para acompanhar o mês. O que vale para o
+  // incentivo continua sendo o acumulado (seção 6); o status dessa visão é só do mês.
+  const soMes = visao === 'mes';
+  const meses = dados.meses.filter((m) => (soMes ? m.estado === 'vigente' : m.estado !== 'futuro'));
   const faltando = {};
   for (const k of colunas) faltando[k] = meses.filter((m) => !(dados.porMes[m.anomes] && dados.porMes[m.anomes][k] && dados.porMes[m.anomes][k].disponivel)).map((m) => m.anomes);
   const vig = dados.meses.find((m) => m.estado === 'vigente');
@@ -445,8 +448,8 @@ function tabelaEstrategicos(dados, cfg) {
   const mesesFaltando = [...new Set(Object.values(faltando).flat())].sort();
   const faltas = colunas.filter((k) => faltando[k].length)
     .map((k) => `${cfg.itens[k].rotulo} sem ${faltando[k].map(nomeDoMes).join(' e ')}`);
-  const doSAC = dados.meses.filter((m) => (m.doSAC || []).some((k) => colunas.includes(k))).map((m) => m.anomes);
-  return { colunas, linhas, total, nome: 'gerências', meses: meses.map((m) => m.anomes), faltando, mesesFaltando,
+  const doSAC = meses.filter((m) => (m.doSAC || []).some((k) => colunas.includes(k))).map((m) => m.anomes);
+  return { visao: soMes ? 'mes' : 'acumulado', colunas, linhas, total, nome: 'gerências', meses: meses.map((m) => m.anomes), faltando, mesesFaltando,
            parcial: mesesFaltando.length > 0, faltas, doSAC };
 }
 

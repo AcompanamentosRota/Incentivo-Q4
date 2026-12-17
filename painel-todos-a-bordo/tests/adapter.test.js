@@ -337,3 +337,14 @@ test('rota Full sem meta de Heineken vira Barracuda (botão, itens e alerta)', (
   assert.deepEqual(A.itensQueContam(d, 'rota', 'X1', 'Barracuda'), A.CONFIG.itensDaRota.Barracuda);
   assert.match(A.alertasDaTela(d).join('\n'), /sem meta de Heineken.*X1/);
 });
+
+test('Estratégicos, visão do mês atual: só o mês vigente, sem histórico', () => {
+  const e = A.tabelaEstrategicos(dados(null, null, HIST), undefined, 'mes');
+  const i = e.colunas.indexOf('cob_cervejas');
+  assert.equal(e.visao, 'mes');
+  assert.deepEqual(e.meses, ['202612']);
+  assert.deepEqual(e.doSAC, []);
+  assert.equal(e.total.itens[i].meta, 50);
+  assert.equal(e.total.itens[i].hoje, 5);
+  assert.equal(A.tabelaEstrategicos(dados(null, null, HIST)).visao, 'acumulado');
+});
