@@ -45,6 +45,8 @@ thead tr:first-child th .sd{font-weight:400;color:#ffd98a}
 td.id,th.id{text-align:left;font-weight:700;padding-left:8px}
 .first{border-left:2px solid rgba(246,184,31,.45)}
 td.sec{color:#b9c8dc}
+td.sec.hj-verde{color:#3ddc84;font-weight:700}
+td.sec.hj-vermelho{color:#ff6b6b;font-weight:700}
 td.tint{background:rgba(14,138,60,.14)}
 .pc{display:inline-block;letter-spacing:-.2px;border-radius:4px;background:rgba(255,255,255,.08);font-weight:700;padding:0 2px}
 .pc.b{background:rgba(52,199,103,.28)}
@@ -91,7 +93,8 @@ function celulas(x, cols, casas) {
     if (semMeta) return `<td class="tint${col === 'Meta dia' || col === 'Hoje' ? ' sec' : ''}${f}">${TRACO}</td>`;
     if (col === 'Real') return `<td class="tint${f}">${num(x.real, casas)}</td>`;
     if (col === 'Meta dia') return `<td class="tint sec${f}">${num(x.metaDia, casas)}</td>`;
-    if (col === 'Hoje') return `<td class="tint sec${f}">${x.hoje ? num(x.hoje, casas) : TRACO}</td>`;
+    if (col === 'Hoje') { const cor = cols.includes('Meta dia') ? M.corDoHoje(x) : null;
+      return `<td class="tint sec${cor ? ' hj-' + cor : ''}${f}">${x.hoje ? num(x.hoje, casas) : TRACO}</td>`; }
     if (col === 'Dif') return `<td class="tint${f}${M.difNegativa(x) ? ' neg' : ''}">${num(x.dif, casas)}</td>`;
     return `<td class="tint${f}"><span class="pc${x.bateu ? ' b' : ''}">${M.formatarPct(x.pct)}</span></td>`;
   }).join('');
@@ -185,7 +188,7 @@ function draw() {
   const mesInfo = aba === 'Estratégicos' ? (visaoEstr === 'mes' ? 'Mês: ' + D.ref.rotulo : `Acumulado ${D.meses[0].rotulo} a ${D.meses[D.meses.length - 1].rotulo}`)
     : aba === 'Regras' ? '' : 'Mês: ' + (det ? nomeDoMes(mesDet) : D.ref.rotulo);
   $('info').innerHTML = (D.simulado ? '<span class="flag">DADOS SIMULADOS</span><br>' : '')
-    + `Corte: ${esc(fmtDataHora(D.atualizadoEm))}<br>${esc(mesInfo)}`;
+    + `Atualização: ${esc(fmtDataHora(D.atualizadoEm))}<br>${esc(mesInfo)}`;
   const cheias = ['Meta', 'Real', 'Meta dia', 'Hoje', 'Dif', '%'];
   if (NIVEL[aba]) {
     const n = NIVEL[aba];
@@ -198,7 +201,7 @@ function draw() {
     const aviso = [e.visao === 'mes' ? `Só ${D.ref.rotulo}: para o incentivo vale o acumulado do trimestre` : '',
                    e.doSAC.length ? `${e.doSAC.map(nomeDoMes).join(' e ')} do histórico do SAC` : '',
                    e.parcial ? `Parcial: ${e.faltas.join('; ')} — status do ${TOTAL_BAND} só com ${e.visao === 'mes' ? 'o mês' : 'o trimestre'} completo` : ''].filter(Boolean).join(' · ');
-    tabela({ tab: e, rotulo: 'Gerência', cols: ['Meta', 'Real', 'Hoje', 'Dif', '%'], totalSelo: true, aviso });
+    tabela({ tab: e, rotulo: 'Gerência', cols: cheias, totalSelo: true, aviso });
   } else regras();
 }
 
@@ -206,7 +209,7 @@ function draw() {
   const bruto = await carregarApi();
   D = montarDados(bruto, BASE_SEGMENTACAO_TAB, C, HISTORICO_SAC_TAB);
   $('rodape').textContent = D.ok
-    ? `Fonte: API do painel (AM_FAT_BND_ANALISE_META) · corte ${fmtDataHora(D.atualizadoEm)} · regras ${R.versao}`
+    ? `Fonte: API do painel (AM_FAT_BND_ANALISE_META) · atualização ${fmtDataHora(D.atualizadoEm)} · regras ${R.versao}`
     : 'Fonte: API do painel — indisponível';
   draw();
   addEventListener('resize', draw);

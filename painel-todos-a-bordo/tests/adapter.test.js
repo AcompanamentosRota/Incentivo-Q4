@@ -132,6 +132,17 @@ test('Rota: filtros de gerência e supervisão', () => {
   assert.deepEqual(A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Segmentada', sv: 'SV.GX.2' }).linhas.map((l) => l.id), ['X3']);
 });
 
+test('Estratégicos: meta dia = falta da meta da visão ÷ dias úteis restantes do mês vigente', () => {
+  const e = A.tabelaEstrategicos(dados()); // fixture: 5 dias úteis restantes
+  // 58 − 52 = 6 → 6 ÷ 5 = 1,2 → 2 (cliente não se divide); 50 − 45 = 5 → 1; item sem meta: sem meta dia
+  assert.deepEqual(e.total.itens.map((i) => i.metaDia), [2, null, 1, 1, 1]);
+});
+
+test('Gerência e Estratégicos: rótulo é o código resumido da GC', () => {
+  assert.deepEqual(A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Segmentada' }).linhas.map((l) => l.rotulo), ['GC.GZ']);
+  assert.equal(A.gcRotulo('G1'), 'GC.G1');
+});
+
 test('Gerência: filtro de gerência só deixa a escolhida e o total soma só ela', () => {
   const t = A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Barracuda', gc: 'GY' });
   assert.deepEqual(t.linhas.map((l) => l.id), ['GY']);

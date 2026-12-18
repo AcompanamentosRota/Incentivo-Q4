@@ -134,3 +134,16 @@ test('difNegativa: vermelho enquanto não bate, mesmo em -0,0', () => {
   assert.equal(M.difNegativa(vol(100, 100, 0, 0)), false);
   assert.equal(M.difNegativa(cob(null, 3, 0)), false);
 });
+
+test('corDoHoje: verde quando o Hoje chega à meta dia, vermelho quando não, sem cor sem meta dia', () => {
+  const x = (hoje, metaDia, extra) => Object.assign({ disponivel: true, temMeta: true, hoje, metaDia }, extra);
+  assert.equal(M.corDoHoje(x(5, 4)), 'verde');
+  assert.equal(M.corDoHoje(x(4, 4)), 'verde');
+  assert.equal(M.corDoHoje(x(3, 4)), 'vermelho');
+  assert.equal(M.corDoHoje(x(null, 4)), 'vermelho');
+  assert.equal(M.corDoHoje(x(2, 0)), 'verde');
+  assert.equal(M.corDoHoje(x(0, 0)), null);
+  assert.equal(M.corDoHoje(x(5, null)), null);
+  assert.equal(M.corDoHoje(x(5, 4, { temMeta: false })), null);
+  assert.equal(M.corDoHoje(null), null);
+});

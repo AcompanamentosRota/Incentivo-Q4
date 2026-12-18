@@ -113,6 +113,17 @@
   }
 
   /**
+   * Cor do "Hoje" (pedido de 18/12/2026): verde quando o Hoje (online) chega à meta dia, vermelho quando não chega.
+   * Sem meta, sem meta dia (mês fechado) ou meta dia 0 sem venda hoje: sem cor (null), nunca adivinhar.
+   */
+  function corDoHoje(x) {
+    if (!x || !x.disponivel || !x.temMeta || !numero(x.metaDia)) return null;
+    const h = numero(x.hoje) ? x.hoje : 0;
+    if (x.metaDia <= 0 && h <= 0) return null;
+    return h > 0 && h >= x.metaDia ? 'verde' : 'vermelho';
+  }
+
+  /**
    * "Bateu, levou" (seção 2), a partir dos itens que CONTAM para a unidade (resultado de calcItem).
    *   - algum item com meta abaixo de 100%: 'nao' (já não bate, falte o que faltar);
    *   - algum item que conta sem fonte (não publicado na API, mês sem o item): 'incompleto' — nunca "Bateu!" com
@@ -181,6 +192,6 @@
   /** Diferença negativa em vermelho (seção 8): enquanto Real + Hoje < Meta, mesmo que apareça "-0,0". */
   const difNegativa = (item) => !!item && numero(item.dif) && item.dif < 0;
 
-  return { versaoRegras: REGRAS.versao, REGRAS, STATUS, temMeta, percentual, diferenca, metaDiaCobertura,
+  return { versaoRegras: REGRAS.versao, REGRAS, STATUS, corDoHoje, temMeta, percentual, diferenca, metaDiaCobertura,
            metaDiaVolume, calcItem, statusUnidade, somar, contarBateu, truncar, formatar, formatarPct, difNegativa };
 });
