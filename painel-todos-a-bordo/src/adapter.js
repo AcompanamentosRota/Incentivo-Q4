@@ -40,6 +40,15 @@ const CONFIG = {
   },
   /** Estratégicos (seção 6): as 5 coberturas, soma dos meses do trimestre. */
   estrategicos: ['cob_cervejas', 'cob_heineken', 'cob_heineken_600', 'cob_eisenbahn_600', 'cob_cervejas_600'],
+  // aba Gerência abre em "Todas" (pedido de 18/12/2026): todas as gerências com as 5 coberturas; o botão do
+  // segmento filtra depois
+  todas: 'Todas',
+  // na visão "Todas" as gerências comerciais aparecem agrupadas (pedido de 18/12/2026), no mesmo mapa do Ranking GC
+  // do Campari Club (copiado, não importado). Gerência publicada fora do mapa vira linha própria.
+  gruposGC: {
+    G1: ['G1'], G2: ['G2'], G3: ['G3'], AP: ['AP'], AT: ['AT'], AN: ['AN'], RV: ['RV'], SL: ['SL'],
+    UR_RI: ['UR', 'RI'], IT_MO: ['IT', 'MO'], PA_DI: ['PA', 'DI'], GU_PO: ['GU', 'PO'],
+  },
 };
 
 const MotorAqui = () => (typeof MotorTAB !== 'undefined' ? MotorTAB : require('./motor.js'));
@@ -378,6 +387,58 @@ function casaBusca(id, busca) {
   return !b || n(id).includes(b);
 }
 
+/**
+ * Grupos de gerência da visão "Todas": o mapa `cfg.gruposGC` na ordem das gerências da API; só entram as
+ * gerências publicadas, e gerência publicada fora do mapa vira grupo próprio. Rótulo: "GC.IT.MO".
+ */
+function gruposDaVisaoTodas(dados, cfg) {
+  cfg = cfg || CONFIG;
+  const ordem = dados.estrutura.ordemGC;
+  const mapa = cfg.gruposGC || {};
+  const usadas = new Set();
+  const grupos = [];
+  for (const gc of ordem) {
+    if (usadas.has(gc)) continue;
+    const entrada = Object.entries(mapa).find(([, ms]) => ms.includes(gc));
+    const membros = entrada ? entrada[1].filter((m) => ordem.includes(m)) : [gc];
+    membros.forEach((m) => usadas.add(m));
+    grupos.push({ id: entrada ? entrada[0] : gc, membros, rotulo: 'GC.' + membros.join('.') });
+  }
+  return grupos;
+}
+
+/** O mesmo grupo só com algumas gerências (as de um segmento); o rótulo acompanha: "GC.PA". */
+function subgrupo(g, membros) { return { id: g.id, membros, rotulo: 'GC.' + membros.join('.') }; }
+
+/** Gerências que um valor do filtro de gerência cobre: as do grupo, ou só ela. */
+function membrosDoFiltro(dados, id, cfg) {
+  const g = gruposDaVisaoTodas(dados, cfg).find((x) => x.id === id);
+  return g ? g.membros : [id];
+}
+
+/**
+ * Linha de um grupo: soma meta, real e online das gerências do grupo e só depois calcula (o % é o da soma, nunca a
+ * média). Status: os itens do segmento de cada gerência do grupo, juntos, medidos na soma.
+ */
+function linhaDoGrupo(dados, anomes, g, colunas, cfg) {
+  if (g.membros.length === 1) {
+    const gc = g.membros[0];
+    return montarLinha(dados, anomes, 'gc', gc, g.rotulo, colunas, cfg.botoes[dados.seg.classeGC[gc]] || [], cfg);
+  }
+  const M = MotorAqui();
+  const ctx = ctxDoMes(dados, anomes);
+  const pm = dados.porMes[anomes] || {};
+  const calc = (k) => {
+    const it = pm[k];
+    const temNivel = it && it.disponivel && (!it.niveis || it.niveis.includes('gc'));
+    const blocos = temNivel ? g.membros.map((m) => { const b = it.gcs[m] || { meta: null, real: null, online: null, metaDia: null };
+      return { meta: b.meta, real: b.real, online: b.online, metaDia: null }; }) : null;
+    return M.calcItem(blocos ? M.somar(blocos) : null, cfg.itens[k].medida, ctx);
+  };
+  const contam = [...new Set(g.membros.flatMap((m) => cfg.botoes[dados.seg.classeGC[m]] || []))];
+  return { id: g.id, rotulo: g.rotulo, nivel: 'gc', itens: colunas.map(calc), status: M.statusUnidade(contam.map(calc)) };
+}
+
 /** Rótulo da gerência nas tabelas (pedido de 18/12/2026): o código resumido, "GC.G1". */
 function gcRotulo(id) { return 'GC.' + id; }
 
@@ -403,24 +464,37 @@ function tabelaDoNivel(dados, filtro, cfg) {
   cfg = cfg || CONFIG;
   const { nivel, botao } = filtro;
   const anomes = filtro.anomes || dados.ref.anomes;
-  const colunas = cfg.botoes[botao];
   const est = dados.estrutura;
   const seg = dados.seg;
+  const todas = botao === cfg.todas;
+  // "Todas" (só no nível gerência): as 5 coberturas nas colunas e o status de cada gerência pela regra do segmento
+  // dela (o mesmo "Bateu!" de quando se filtra pelo botão)
+  const colunas = todas ? cfg.estrategicos : cfg.botoes[botao];
   let linhas = [];
-  if (nivel === 'rota') {
+  // filtro de gerência: pode ser um grupo ("IT_MO") ou uma gerência ("IT"); vale para todas as gerências dele
+  const naGerencia = (gc) => !filtro.gc || membrosDoFiltro(dados, filtro.gc, cfg).includes(gc);
+  if (nivel === 'gc' && (todas || filtro.agrupar)) {
+    // gerências agrupadas (pedido de 18/12/2026): em "Todas" o grupo inteiro; num botão, só as gerências do grupo
+    // que são daquele segmento. O Detalhe do mês não agrupa (não passa `agrupar`).
+    linhas = gruposDaVisaoTodas(dados, cfg)
+      .filter((g) => !filtro.gc || g.id === filtro.gc || g.membros.includes(filtro.gc))
+      .map((g) => (todas ? g : subgrupo(g, g.membros.filter((m) => seg.classeGC[m] === botao))))
+      .filter((g) => g.membros.length)
+      .map((g) => linhaDoGrupo(dados, anomes, g, colunas, cfg));
+  } else if (nivel === 'rota') {
     linhas = est.rotas
-      .filter((r) => seg.botaoRota[r.id] === botao && (!filtro.gc || r.gc === filtro.gc) && (!filtro.sv || r.sv === filtro.sv)
+      .filter((r) => seg.botaoRota[r.id] === botao && naGerencia(r.gc) && (!filtro.sv || r.sv === filtro.sv)
         && casaBusca(r.id, filtro.busca))
       .sort((a, b) => ordenarCodigo(a.id, b.id))
       .map((r) => montarLinha(dados, anomes, 'rota', r.id, r.id, colunas, itensQueContam(dados, 'rota', r.id, botao, cfg), cfg));
   } else if (nivel === 'sv') {
     linhas = Object.keys(seg.botoesSV)
-      .filter((sv) => seg.botoesSV[sv].includes(botao) && (!filtro.gc || est.svGC[sv] === filtro.gc))
+      .filter((sv) => seg.botoesSV[sv].includes(botao) && naGerencia(est.svGC[sv]))
       .sort(ordenarCodigo)
       .map((sv) => montarLinha(dados, anomes, 'sv', sv, svRotulo(sv), colunas, itensQueContam(dados, 'sv', sv, botao, cfg), cfg));
   } else {
     linhas = est.ordemGC
-      .filter((gc) => seg.classeGC[gc] === botao && (!filtro.gc || gc === filtro.gc))
+      .filter((gc) => seg.classeGC[gc] === botao && naGerencia(gc))
       .map((gc) => montarLinha(dados, anomes, 'gc', gc, gcRotulo(gc), colunas, itensQueContam(dados, 'gc', gc, botao, cfg), cfg));
   }
   const nome = { rota: 'rotas', sv: 'supervisões', gc: 'gerências' }[nivel];
@@ -460,7 +534,10 @@ function tabelaEstrategicos(dados, cfg, visao) {
     const paraStatus = colunas.map((k, i) => (faltando[k].length ? M.calcItem(null, cfg.itens[k].medida, ctx) : itens[i]));
     return { id, rotulo, itens, status: M.statusUnidade(paraStatus) };
   };
-  const linhas = dados.estrutura.ordemGC.map((gc) => linhaDe(gc, gcRotulo(gc), (it) => it.gcs[gc]));
+  // gerências agrupadas (pedido de 18/12/2026): o grupo soma as gerências dele em cada mês antes de calcular
+  const vazio = { meta: null, real: null, online: null, metaDia: null };
+  const linhas = gruposDaVisaoTodas(dados, cfg).map((g) => linhaDe(g.id, g.rotulo,
+    (it) => (g.membros.length === 1 ? it.gcs[g.membros[0]] : M.somar(g.membros.map((m) => Object.assign({}, it.gcs[m] || vazio, { metaDia: null }))))));
   const total = linhaDe(TOTAL_BAND, TOTAL_BAND, (it) => it.empresa);
   const mesesFaltando = [...new Set(Object.values(faltando).flat())].sort();
   const faltas = colunas.filter((k) => faltando[k].length)
@@ -489,12 +566,17 @@ const casasDoItem = (chave, cfg) => MotorAqui().REGRAS.casas[(cfg || CONFIG).ite
 /** Opções dos filtros do nível: gerências e supervisões que aparecem no botão. */
 function filtrosDoBotao(dados, botao, gc) {
   const est = dados.estrutura;
+  const nome = (ms) => ms.map((m) => est.nomesGC[m] || m).join(' + ');
+  const grupos = gruposDaVisaoTodas(dados);
+  const doFiltro = gc ? membrosDoFiltro(dados, gc) : null;
   const rotas = est.rotas.filter((r) => dados.seg.botaoRota[r.id] === botao);
+  // Supervisão e Rota: uma gerência por vez, sem agrupar (pedido de 18/12/2026)
   const gcs = est.ordemGC.filter((g) => rotas.some((r) => r.gc === g)).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
-  const svs = [...new Set(rotas.filter((r) => !gc || r.gc === gc).map((r) => r.sv))].sort(ordenarCodigo)
+  const svs = [...new Set(rotas.filter((r) => !doFiltro || doFiltro.includes(r.gc)).map((r) => r.sv))].sort(ordenarCodigo)
     .map((s) => ({ id: s, rotulo: svRotulo(s) }));
-  // aba Gerência: as gerências da classe do botão (as mesmas linhas da tabela), não as das rotas
-  const gcsClasse = est.ordemGC.filter((g) => dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
+  // aba Gerência: as linhas da tabela (em "Todas" o grupo inteiro; num botão, as gerências do segmento)
+  const gcsClasse = grupos.map((g) => (botao === CONFIG.todas ? g : subgrupo(g, g.membros.filter((m) => dados.seg.classeGC[m] === botao))))
+    .filter((g) => g.membros.length).map((g) => ({ id: g.id, rotulo: nome(g.membros) }));
   return { gcs, svs, gcsClasse };
 }
 
@@ -506,7 +588,7 @@ function mesesDoSeletor(dados, botao, cfg, nivel) {
   cfg = cfg || CONFIG;
   return dados.meses.filter((m) => m.estado !== 'futuro').slice().reverse().map((m) => {
     const pm = dados.porMes[m.anomes] || {};
-    const tem = cfg.botoes[botao].some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
+    const tem = (botao === cfg.todas ? cfg.estrategicos : cfg.botoes[botao] || []).some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
     const sufixo = m.estado === 'vigente' ? '' : m.estado === 'previa' ? ' (prévia)' : m.estado === 'oficial' ? ' (oficial)' : '';
     return { anomes: m.anomes, rotulo: m.rotulo + sufixo + (tem ? '' : ' · sem dados'), habilitado: tem };
   });
@@ -553,5 +635,5 @@ function alertasDaTela(dados, cfg) {
 if (typeof module === 'object' && module.exports) {
   module.exports = { CONFIG, TRACO, TOTAL_BAND, localizarItens, classificar, blocoVigente, itemDoFechado, unidadesVigentes,
                      carregarApi, montarDados, itemDoHistorico, ctxDoMes, itensQueContam, tabelaDoNivel, tabelaEstrategicos, fatiar,
-                     casasDoItem, filtrosDoBotao, casaBusca, gcRotulo, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
+                     casasDoItem, filtrosDoBotao, casaBusca, gcRotulo, gruposDaVisaoTodas, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
 }
