@@ -444,7 +444,9 @@ function tabelaEstrategicos(dados, cfg, visao) {
   const faltando = {};
   for (const k of colunas) faltando[k] = meses.filter((m) => !(dados.porMes[m.anomes] && dados.porMes[m.anomes][k] && dados.porMes[m.anomes][k].disponivel)).map((m) => m.anomes);
   const vig = dados.meses.find((m) => m.estado === 'vigente');
-  const ctx = { fechado: !vig || vig.fechado, diasRestantes: null };
+  // meta dia (pedido de 18/12/2026): o que falta da meta da visão (do trimestre no acumulado, do mês no "Mês
+  // atual") dividido pelos dias úteis restantes do mês vigente, com a mesma regra de cobertura do motor
+  const ctx = { fechado: !vig || vig.fechado, diasRestantes: (dados.calendario || {}).dias_uteis_restantes };
   const somaDe = (k, pega) => {
     const usados = meses.filter((m) => !faltando[k].includes(m.anomes));
     if (!usados.length) return null;

@@ -201,7 +201,7 @@ function draw() {
     const aviso = [e.visao === 'mes' ? `Só ${D.ref.rotulo}: para o incentivo vale o acumulado do trimestre` : '',
                    e.doSAC.length ? `${e.doSAC.map(nomeDoMes).join(' e ')} do histórico do SAC` : '',
                    e.parcial ? `Parcial: ${e.faltas.join('; ')} — status do ${TOTAL_BAND} só com ${e.visao === 'mes' ? 'o mês' : 'o trimestre'} completo` : ''].filter(Boolean).join(' · ');
-    tabela({ tab: e, rotulo: 'Gerência', cols: ['Meta', 'Real', 'Hoje', 'Dif', '%'], totalSelo: true, aviso });
+    tabela({ tab: e, rotulo: 'Gerência', cols: cheias, totalSelo: true, aviso });
   } else regras();
 }
 
