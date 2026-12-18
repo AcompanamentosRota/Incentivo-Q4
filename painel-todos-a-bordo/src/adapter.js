@@ -96,7 +96,7 @@ function classificar(seg, rotasApi, cfg, temHNK) {
   for (const [id, g] of Object.entries(base)) {
     if (validos.includes(g)) grupoRota[id] = g; else invalidas.push(id);
   }
-  // Rota Full sem meta de Heineken é Barracuda (decisão de 16/12/2026, Fernandes). Só se confere quando a função
+  // Rota Full sem meta de Heineken é Barracuda (decisão de 16/12/2026). Só se confere quando a função
   // existe (há ao menos um item de Heineken publicado).
   const semHNK = [];
   if (typeof temHNK === 'function') {
@@ -369,7 +369,7 @@ function montarLinha(dados, anomes, nivel, id, rotulo, colunas, contam, cfg) {
 
 /** Linha de total: soma as linhas (motor.somar) e calcula; a meta dia de volume é a soma das exibidas. */
 /**
- * Busca por rota (pedido do Fernandes, 17/12/2026): parte do código, sem diferenciar maiúscula e sem espaços.
+ * Busca por rota (pedido de 17/12/2026): parte do código, sem diferenciar maiúscula e sem espaços.
  * Busca vazia deixa tudo passar.
  */
 function casaBusca(id, busca) {
@@ -377,6 +377,9 @@ function casaBusca(id, busca) {
   const b = n(busca);
   return !b || n(id).includes(b);
 }
+
+/** Rótulo da gerência nas tabelas (pedido de 18/12/2026): o código resumido, "GC.G1". */
+function gcRotulo(id) { return 'GC.' + id; }
 
 function linhaTotal(dados, anomes, linhas, colunas, rotulo, cfg) {
   const M = MotorAqui();
@@ -418,7 +421,7 @@ function tabelaDoNivel(dados, filtro, cfg) {
   } else {
     linhas = est.ordemGC
       .filter((gc) => seg.classeGC[gc] === botao && (!filtro.gc || gc === filtro.gc))
-      .map((gc) => montarLinha(dados, anomes, 'gc', gc, est.nomesGC[gc] || gc, colunas, itensQueContam(dados, 'gc', gc, botao, cfg), cfg));
+      .map((gc) => montarLinha(dados, anomes, 'gc', gc, gcRotulo(gc), colunas, itensQueContam(dados, 'gc', gc, botao, cfg), cfg));
   }
   const nome = { rota: 'rotas', sv: 'supervisões', gc: 'gerências' }[nivel];
   return { colunas, linhas, total: linhaTotal(dados, anomes, linhas, colunas, 'Total', cfg), nome, anomes };
@@ -434,7 +437,7 @@ function tabelaEstrategicos(dados, cfg, visao) {
   cfg = cfg || CONFIG;
   const M = MotorAqui();
   const colunas = cfg.estrategicos;
-  // visão 'mes' (pedido do Fernandes, 17/12/2026): só o mês vigente, para acompanhar o mês. O que vale para o
+  // visão 'mes' (pedido de 17/12/2026): só o mês vigente, para acompanhar o mês. O que vale para o
   // incentivo continua sendo o acumulado (seção 6); o status dessa visão é só do mês.
   const soMes = visao === 'mes';
   const meses = dados.meses.filter((m) => (soMes ? m.estado === 'vigente' : m.estado !== 'futuro'));
@@ -455,7 +458,7 @@ function tabelaEstrategicos(dados, cfg, visao) {
     const paraStatus = colunas.map((k, i) => (faltando[k].length ? M.calcItem(null, cfg.itens[k].medida, ctx) : itens[i]));
     return { id, rotulo, itens, status: M.statusUnidade(paraStatus) };
   };
-  const linhas = dados.estrutura.ordemGC.map((gc) => linhaDe(gc, dados.estrutura.nomesGC[gc] || gc, (it) => it.gcs[gc]));
+  const linhas = dados.estrutura.ordemGC.map((gc) => linhaDe(gc, gcRotulo(gc), (it) => it.gcs[gc]));
   const total = linhaDe(TOTAL_BAND, TOTAL_BAND, (it) => it.empresa);
   const mesesFaltando = [...new Set(Object.values(faltando).flat())].sort();
   const faltas = colunas.filter((k) => faltando[k].length)
@@ -548,5 +551,5 @@ function alertasDaTela(dados, cfg) {
 if (typeof module === 'object' && module.exports) {
   module.exports = { CONFIG, TRACO, TOTAL_BAND, localizarItens, classificar, blocoVigente, itemDoFechado, unidadesVigentes,
                      carregarApi, montarDados, itemDoHistorico, ctxDoMes, itensQueContam, tabelaDoNivel, tabelaEstrategicos, fatiar,
-                     casasDoItem, filtrosDoBotao, casaBusca, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
+                     casasDoItem, filtrosDoBotao, casaBusca, gcRotulo, mesesDoSeletor, fmtDataHora, alertasDaTela, nomeDoMes, svRotulo };
 }

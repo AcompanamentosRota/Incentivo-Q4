@@ -132,6 +132,11 @@ test('Rota: filtros de gerência e supervisão', () => {
   assert.deepEqual(A.tabelaDoNivel(dados(), { nivel: 'rota', botao: 'Segmentada', sv: 'SV.GX.2' }).linhas.map((l) => l.id), ['X3']);
 });
 
+test('Gerência e Estratégicos: rótulo é o código resumido da GC', () => {
+  assert.deepEqual(A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Segmentada' }).linhas.map((l) => l.rotulo), ['GC.GZ']);
+  assert.equal(A.gcRotulo('G1'), 'GC.G1');
+});
+
 test('Gerência: filtro de gerência só deixa a escolhida e o total soma só ela', () => {
   const t = A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Barracuda', gc: 'GY' });
   assert.deepEqual(t.linhas.map((l) => l.id), ['GY']);
