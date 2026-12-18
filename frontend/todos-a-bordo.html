@@ -43,7 +43,7 @@ th{font-size:10px;color:#cfdbe8;font-weight:600}
 thead tr:first-child th{background:var(--g);color:#fff;font-size:11px;height:23px}
 thead tr:first-child th.alt{background:var(--g2)}
 thead tr:first-child th .sd{font-weight:400;color:#ffd98a}
-td.id,th.id{text-align:left;font-weight:700;padding-left:8px}
+td.id,th.id{text-align:center;font-weight:700;padding:0 4px}
 .first{border-left:2px solid rgba(246,184,31,.45)}
 td.sec{color:#b9c8dc}
 td.sec.hj-verde{color:#3ddc84;font-weight:700}
@@ -1982,6 +1982,15 @@ function gruposDaVisaoTodas(dados, cfg) {
   return grupos;
 }
 
+/** O mesmo grupo só com algumas gerências (as de um segmento); o rótulo acompanha: "GC.PA". */
+function subgrupo(g, membros) { return { id: g.id, membros, rotulo: 'GC.' + membros.join('.') }; }
+
+/** Gerências que um valor do filtro de gerência cobre: as do grupo, ou só ela. */
+function membrosDoFiltro(dados, id, cfg) {
+  const g = gruposDaVisaoTodas(dados, cfg).find((x) => x.id === id);
+  return g ? g.membros : [id];
+}
+
 /**
  * Linha de um grupo: soma meta, real e online das gerências do grupo e só depois calcula (o % é o da soma, nunca a
  * média). Status: os itens do segmento de cada gerência do grupo, juntos, medidos na soma.
@@ -2037,24 +2046,30 @@ function tabelaDoNivel(dados, filtro, cfg) {
   // dela (o mesmo "Bateu!" de quando se filtra pelo botão)
   const colunas = todas ? cfg.estrategicos : cfg.botoes[botao];
   let linhas = [];
-  if (todas && nivel === 'gc') {
+  // filtro de gerência: pode ser um grupo ("IT_MO") ou uma gerência ("IT"); vale para todas as gerências dele
+  const naGerencia = (gc) => !filtro.gc || membrosDoFiltro(dados, filtro.gc, cfg).includes(gc);
+  if (nivel === 'gc' && (todas || filtro.agrupar)) {
+    // gerências agrupadas (pedido de 18/12/2026): em "Todas" o grupo inteiro; num botão, só as gerências do grupo
+    // que são daquele segmento. O Detalhe do mês não agrupa (não passa `agrupar`).
     linhas = gruposDaVisaoTodas(dados, cfg)
-      .filter((g) => !filtro.gc || g.id === filtro.gc)
+      .filter((g) => !filtro.gc || g.id === filtro.gc || g.membros.includes(filtro.gc))
+      .map((g) => (todas ? g : subgrupo(g, g.membros.filter((m) => seg.classeGC[m] === botao))))
+      .filter((g) => g.membros.length)
       .map((g) => linhaDoGrupo(dados, anomes, g, colunas, cfg));
   } else if (nivel === 'rota') {
     linhas = est.rotas
-      .filter((r) => seg.botaoRota[r.id] === botao && (!filtro.gc || r.gc === filtro.gc) && (!filtro.sv || r.sv === filtro.sv)
+      .filter((r) => seg.botaoRota[r.id] === botao && naGerencia(r.gc) && (!filtro.sv || r.sv === filtro.sv)
         && casaBusca(r.id, filtro.busca))
       .sort((a, b) => ordenarCodigo(a.id, b.id))
       .map((r) => montarLinha(dados, anomes, 'rota', r.id, r.id, colunas, itensQueContam(dados, 'rota', r.id, botao, cfg), cfg));
   } else if (nivel === 'sv') {
     linhas = Object.keys(seg.botoesSV)
-      .filter((sv) => seg.botoesSV[sv].includes(botao) && (!filtro.gc || est.svGC[sv] === filtro.gc))
+      .filter((sv) => seg.botoesSV[sv].includes(botao) && naGerencia(est.svGC[sv]))
       .sort(ordenarCodigo)
       .map((sv) => montarLinha(dados, anomes, 'sv', sv, svRotulo(sv), colunas, itensQueContam(dados, 'sv', sv, botao, cfg), cfg));
   } else {
     linhas = est.ordemGC
-      .filter((gc) => seg.classeGC[gc] === botao && (!filtro.gc || gc === filtro.gc))
+      .filter((gc) => seg.classeGC[gc] === botao && naGerencia(gc))
       .map((gc) => montarLinha(dados, anomes, 'gc', gc, gcRotulo(gc), colunas, itensQueContam(dados, 'gc', gc, botao, cfg), cfg));
   }
   const nome = { rota: 'rotas', sv: 'supervisões', gc: 'gerências' }[nivel];
@@ -2094,7 +2109,10 @@ function tabelaEstrategicos(dados, cfg, visao) {
     const paraStatus = colunas.map((k, i) => (faltando[k].length ? M.calcItem(null, cfg.itens[k].medida, ctx) : itens[i]));
     return { id, rotulo, itens, status: M.statusUnidade(paraStatus) };
   };
-  const linhas = dados.estrutura.ordemGC.map((gc) => linhaDe(gc, gcRotulo(gc), (it) => it.gcs[gc]));
+  // gerências agrupadas (pedido de 18/12/2026): o grupo soma as gerências dele em cada mês antes de calcular
+  const vazio = { meta: null, real: null, online: null, metaDia: null };
+  const linhas = gruposDaVisaoTodas(dados, cfg).map((g) => linhaDe(g.id, g.rotulo,
+    (it) => (g.membros.length === 1 ? it.gcs[g.membros[0]] : M.somar(g.membros.map((m) => Object.assign({}, it.gcs[m] || vazio, { metaDia: null }))))));
   const total = linhaDe(TOTAL_BAND, TOTAL_BAND, (it) => it.empresa);
   const mesesFaltando = [...new Set(Object.values(faltando).flat())].sort();
   const faltas = colunas.filter((k) => faltando[k].length)
@@ -2123,14 +2141,19 @@ const casasDoItem = (chave, cfg) => MotorAqui().REGRAS.casas[(cfg || CONFIG).ite
 /** Opções dos filtros do nível: gerências e supervisões que aparecem no botão. */
 function filtrosDoBotao(dados, botao, gc) {
   const est = dados.estrutura;
+  const nome = (ms) => ms.map((m) => est.nomesGC[m] || m).join(' + ');
+  const grupos = gruposDaVisaoTodas(dados);
+  const doFiltro = gc ? membrosDoFiltro(dados, gc) : null;
   const rotas = est.rotas.filter((r) => dados.seg.botaoRota[r.id] === botao);
-  const gcs = est.ordemGC.filter((g) => rotas.some((r) => r.gc === g)).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
-  const svs = [...new Set(rotas.filter((r) => !gc || r.gc === gc).map((r) => r.sv))].sort(ordenarCodigo)
+  // gerências agrupadas também nos filtros (pedido de 18/12/2026): um grupo aparece com as gerências dele que têm
+  // rota no botão
+  const gcs = grupos.map((g) => subgrupo(g, g.membros.filter((m) => rotas.some((r) => r.gc === m))))
+    .filter((g) => g.membros.length).map((g) => ({ id: g.id, rotulo: nome(g.membros) }));
+  const svs = [...new Set(rotas.filter((r) => !doFiltro || doFiltro.includes(r.gc)).map((r) => r.sv))].sort(ordenarCodigo)
     .map((s) => ({ id: s, rotulo: svRotulo(s) }));
-  // aba Gerência: as gerências da classe do botão (as mesmas linhas da tabela), não as das rotas
-  const gcsClasse = botao === CONFIG.todas
-    ? gruposDaVisaoTodas(dados).map((g) => ({ id: g.id, rotulo: g.membros.map((m) => est.nomesGC[m] || m).join(' + ') }))
-    : est.ordemGC.filter((g) => dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
+  // aba Gerência: as linhas da tabela (em "Todas" o grupo inteiro; num botão, as gerências do segmento)
+  const gcsClasse = grupos.map((g) => (botao === CONFIG.todas ? g : subgrupo(g, g.membros.filter((m) => dados.seg.classeGC[m] === botao))))
+    .filter((g) => g.membros.length).map((g) => ({ id: g.id, rotulo: nome(g.membros) }));
   return { gcs, svs, gcsClasse };
 }
 
@@ -2316,7 +2339,7 @@ function draw() {
   const cheias = ['Meta', 'Real', 'Meta dia', 'Hoje', 'Dif', '%'];
   if (NIVEL[aba]) {
     const n = NIVEL[aba];
-    tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, gc, sv: n === 'rota' ? sv : '', busca: n === 'rota' ? busca : '' }), rotulo: aba, cols: cheias });
+    tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, gc, sv: n === 'rota' ? sv : '', busca: n === 'rota' ? busca : '', agrupar: true }), rotulo: aba, cols: cheias });
   } else if (det) {
     const n = NIVEIS_DET[nivelDet];
     tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, anomes: mesDet }), rotulo: { gc: 'Gerência', sv: 'Supervisão', rota: 'Rota' }[n], cols: ['Meta', 'Real', '%'] });

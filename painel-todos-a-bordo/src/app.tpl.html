@@ -43,7 +43,7 @@ th{font-size:10px;color:#cfdbe8;font-weight:600}
 thead tr:first-child th{background:var(--g);color:#fff;font-size:11px;height:23px}
 thead tr:first-child th.alt{background:var(--g2)}
 thead tr:first-child th .sd{font-weight:400;color:#ffd98a}
-td.id,th.id{text-align:left;font-weight:700;padding-left:8px}
+td.id,th.id{text-align:center;font-weight:700;padding:0 4px}
 .first{border-left:2px solid rgba(246,184,31,.45)}
 td.sec{color:#b9c8dc}
 td.sec.hj-verde{color:#3ddc84;font-weight:700}
@@ -197,7 +197,7 @@ function draw() {
   const cheias = ['Meta', 'Real', 'Meta dia', 'Hoje', 'Dif', '%'];
   if (NIVEL[aba]) {
     const n = NIVEL[aba];
-    tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, gc, sv: n === 'rota' ? sv : '', busca: n === 'rota' ? busca : '' }), rotulo: aba, cols: cheias });
+    tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, gc, sv: n === 'rota' ? sv : '', busca: n === 'rota' ? busca : '', agrupar: true }), rotulo: aba, cols: cheias });
   } else if (det) {
     const n = NIVEIS_DET[nivelDet];
     tabela({ tab: tabelaDoNivel(D, { nivel: n, botao, anomes: mesDet }), rotulo: { gc: 'Gerência', sv: 'Supervisão', rota: 'Rota' }[n], cols: ['Meta', 'Real', '%'] });
