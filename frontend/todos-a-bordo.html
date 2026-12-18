@@ -2145,10 +2145,8 @@ function filtrosDoBotao(dados, botao, gc) {
   const grupos = gruposDaVisaoTodas(dados);
   const doFiltro = gc ? membrosDoFiltro(dados, gc) : null;
   const rotas = est.rotas.filter((r) => dados.seg.botaoRota[r.id] === botao);
-  // gerências agrupadas também nos filtros (pedido de 18/12/2026): um grupo aparece com as gerências dele que têm
-  // rota no botão
-  const gcs = grupos.map((g) => subgrupo(g, g.membros.filter((m) => rotas.some((r) => r.gc === m))))
-    .filter((g) => g.membros.length).map((g) => ({ id: g.id, rotulo: nome(g.membros) }));
+  // Supervisão e Rota: uma gerência por vez, sem agrupar (pedido de 18/12/2026)
+  const gcs = est.ordemGC.filter((g) => rotas.some((r) => r.gc === g)).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
   const svs = [...new Set(rotas.filter((r) => !doFiltro || doFiltro.includes(r.gc)).map((r) => r.sv))].sort(ordenarCodigo)
     .map((s) => ({ id: s, rotulo: svRotulo(s) }));
   // aba Gerência: as linhas da tabela (em "Todas" o grupo inteiro; num botão, as gerências do segmento)
