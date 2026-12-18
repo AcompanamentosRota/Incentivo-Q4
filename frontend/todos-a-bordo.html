@@ -185,12 +185,13 @@ footer{font-size:10.5px;color:var(--mut)}
 
   /**
    * Cor do "Hoje" (pedido de 18/12/2026): verde quando o Hoje (online) chega à meta dia, vermelho quando não chega.
-   * Sem meta, sem meta dia (mês fechado) ou meta dia 0 sem venda hoje: sem cor (null), nunca adivinhar.
+   * Meta dia 0 (meta já batida): verde mesmo sem venda hoje (pedido de 18/12/2026). Sem meta ou sem meta dia (mês
+   * fechado): sem cor (null), nunca adivinhar.
    */
   function corDoHoje(x) {
     if (!x || !x.disponivel || !x.temMeta || !numero(x.metaDia)) return null;
     const h = numero(x.hoje) ? x.hoje : 0;
-    if (x.metaDia <= 0 && h <= 0) return null;
+    if (x.metaDia <= 0) return 'verde';
     return h > 0 && h >= x.metaDia ? 'verde' : 'vermelho';
   }
 
