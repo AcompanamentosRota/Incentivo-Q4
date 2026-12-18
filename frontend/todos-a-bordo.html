@@ -1615,6 +1615,9 @@ const CONFIG = {
   },
   /** Estratégicos (seção 6): as 5 coberturas, soma dos meses do trimestre. */
   estrategicos: ['cob_cervejas', 'cob_heineken', 'cob_heineken_600', 'cob_eisenbahn_600', 'cob_cervejas_600'],
+  // aba Gerência abre em "Todas" (pedido de 18/12/2026): todas as gerências com as 5 coberturas; o botão do
+  // segmento filtra depois
+  todas: 'Todas',
 };
 
 const MotorAqui = () => (typeof MotorTAB !== 'undefined' ? MotorTAB : require('./motor.js'));
@@ -1978,11 +1981,18 @@ function tabelaDoNivel(dados, filtro, cfg) {
   cfg = cfg || CONFIG;
   const { nivel, botao } = filtro;
   const anomes = filtro.anomes || dados.ref.anomes;
-  const colunas = cfg.botoes[botao];
   const est = dados.estrutura;
   const seg = dados.seg;
+  const todas = botao === cfg.todas;
+  // "Todas" (só no nível gerência): as 5 coberturas nas colunas e o status de cada gerência pela regra do segmento
+  // dela (o mesmo "Bateu!" de quando se filtra pelo botão)
+  const colunas = todas ? cfg.estrategicos : cfg.botoes[botao];
   let linhas = [];
-  if (nivel === 'rota') {
+  if (todas && nivel === 'gc') {
+    linhas = est.ordemGC
+      .filter((gc) => !filtro.gc || gc === filtro.gc)
+      .map((gc) => montarLinha(dados, anomes, 'gc', gc, gcRotulo(gc), colunas, cfg.botoes[seg.classeGC[gc]] || [], cfg));
+  } else if (nivel === 'rota') {
     linhas = est.rotas
       .filter((r) => seg.botaoRota[r.id] === botao && (!filtro.gc || r.gc === filtro.gc) && (!filtro.sv || r.sv === filtro.sv)
         && casaBusca(r.id, filtro.busca))
@@ -2069,7 +2079,7 @@ function filtrosDoBotao(dados, botao, gc) {
   const svs = [...new Set(rotas.filter((r) => !gc || r.gc === gc).map((r) => r.sv))].sort(ordenarCodigo)
     .map((s) => ({ id: s, rotulo: svRotulo(s) }));
   // aba Gerência: as gerências da classe do botão (as mesmas linhas da tabela), não as das rotas
-  const gcsClasse = est.ordemGC.filter((g) => dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
+  const gcsClasse = est.ordemGC.filter((g) => botao === CONFIG.todas || dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
   return { gcs, svs, gcsClasse };
 }
 
@@ -2081,7 +2091,7 @@ function mesesDoSeletor(dados, botao, cfg, nivel) {
   cfg = cfg || CONFIG;
   return dados.meses.filter((m) => m.estado !== 'futuro').slice().reverse().map((m) => {
     const pm = dados.porMes[m.anomes] || {};
-    const tem = cfg.botoes[botao].some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
+    const tem = (botao === cfg.todas ? cfg.estrategicos : cfg.botoes[botao] || []).some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
     const sufixo = m.estado === 'vigente' ? '' : m.estado === 'previa' ? ' (prévia)' : m.estado === 'oficial' ? ' (oficial)' : '';
     return { anomes: m.anomes, rotulo: m.rotulo + sufixo + (tem ? '' : ' · sem dados'), habilitado: tem };
   });
@@ -2140,7 +2150,7 @@ const ABAS = ['Gerência', 'Supervisão', 'Rota', 'Detalhe do mês', 'Regras'];
 const NIVEL = { Rota: 'rota', 'Supervisão': 'sv', 'Gerência': 'gc' };
 const NIVEIS_DET = { 'Gerências': 'gc', 'Supervisões': 'sv', 'Rotas': 'rota' };
 let visaoEstr = 'acumulado';
-let D = null, aba = ABAS[0], botao = Object.keys(C.botoes)[0], gc = '', sv = '', busca = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
+let D = null, aba = ABAS[0], botao = ABAS[0] === 'Gerência' ? C.todas : Object.keys(C.botoes)[0], gc = '', sv = '', busca = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
 
 /* ─── células: só formatação do motor, nenhuma conta ─── */
 const num = (v, casas) => { const t = M.formatar(v, casas); return t === null ? TRACO : t; };
@@ -2226,13 +2236,15 @@ function caixaBusca() {
 function draw() {
   const nav = $('nav');
   if (!D || !D.ok) { nav.replaceChildren(); $('main').innerHTML = `<div class="erro">${esc(alertasDaTela(D)[0])}</div>`; return; }
-  const vai = (a) => btn(a, a === aba, () => { aba = a; gc = sv = busca = ''; pag = 1; draw(); });
+  const vai = (a) => btn(a, a === aba, () => { aba = a; gc = sv = busca = ''; pag = 1; botao = a === 'Gerência' ? C.todas : Object.keys(C.botoes)[0]; draw(); });
   const seg = document.createElement('div'); seg.className = 'seg'; seg.append(...ABAS.map(vai));
   // Estratégicos no fim da barra, separada das outras abas (pedido de 18/12/2026)
   const vs = vai('Estratégicos'); vs.className = 'vsbtn';
   const sp = document.createElement('span'); sp.className = 'sp';
   nav.replaceChildren(seg, vs, sp);
   const det = aba === 'Detalhe do mês';
+  if (aba !== 'Gerência' && botao === C.todas) botao = Object.keys(C.botoes)[0];
+  if (aba === 'Gerência') nav.append(btn(C.todas, botao === C.todas, () => { botao = C.todas; gc = ''; pag = 1; draw(); }));
   if (NIVEL[aba] || det) for (const b of Object.keys(C.botoes)) nav.append(btn(b, b === botao, () => { botao = b; gc = sv = busca = ''; pag = 1; draw(); }));
   const fil = filtrosDoBotao(D, botao, gc);
   if (aba === 'Rota' || aba === 'Supervisão') nav.append(sel('Gerência', gc, fil.gcs, 'Todas as gerências', (v) => { gc = v; sv = ''; }));

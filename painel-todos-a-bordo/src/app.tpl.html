@@ -82,7 +82,7 @@ const ABAS = ['Gerência', 'Supervisão', 'Rota', 'Detalhe do mês', 'Regras'];
 const NIVEL = { Rota: 'rota', 'Supervisão': 'sv', 'Gerência': 'gc' };
 const NIVEIS_DET = { 'Gerências': 'gc', 'Supervisões': 'sv', 'Rotas': 'rota' };
 let visaoEstr = 'acumulado';
-let D = null, aba = ABAS[0], botao = Object.keys(C.botoes)[0], gc = '', sv = '', busca = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
+let D = null, aba = ABAS[0], botao = ABAS[0] === 'Gerência' ? C.todas : Object.keys(C.botoes)[0], gc = '', sv = '', busca = '', nivelDet = 'Gerências', mesDet = '', pag = 1;
 
 /* ─── células: só formatação do motor, nenhuma conta ─── */
 const num = (v, casas) => { const t = M.formatar(v, casas); return t === null ? TRACO : t; };
@@ -168,13 +168,15 @@ function caixaBusca() {
 function draw() {
   const nav = $('nav');
   if (!D || !D.ok) { nav.replaceChildren(); $('main').innerHTML = `<div class="erro">${esc(alertasDaTela(D)[0])}</div>`; return; }
-  const vai = (a) => btn(a, a === aba, () => { aba = a; gc = sv = busca = ''; pag = 1; draw(); });
+  const vai = (a) => btn(a, a === aba, () => { aba = a; gc = sv = busca = ''; pag = 1; botao = a === 'Gerência' ? C.todas : Object.keys(C.botoes)[0]; draw(); });
   const seg = document.createElement('div'); seg.className = 'seg'; seg.append(...ABAS.map(vai));
   // Estratégicos no fim da barra, separada das outras abas (pedido de 18/12/2026)
   const vs = vai('Estratégicos'); vs.className = 'vsbtn';
   const sp = document.createElement('span'); sp.className = 'sp';
   nav.replaceChildren(seg, vs, sp);
   const det = aba === 'Detalhe do mês';
+  if (aba !== 'Gerência' && botao === C.todas) botao = Object.keys(C.botoes)[0];
+  if (aba === 'Gerência') nav.append(btn(C.todas, botao === C.todas, () => { botao = C.todas; gc = ''; pag = 1; draw(); }));
   if (NIVEL[aba] || det) for (const b of Object.keys(C.botoes)) nav.append(btn(b, b === botao, () => { botao = b; gc = sv = busca = ''; pag = 1; draw(); }));
   const fil = filtrosDoBotao(D, botao, gc);
   if (aba === 'Rota' || aba === 'Supervisão') nav.append(sel('Gerência', gc, fil.gcs, 'Todas as gerências', (v) => { gc = v; sv = ''; }));

@@ -40,6 +40,9 @@ const CONFIG = {
   },
   /** Estratégicos (seção 6): as 5 coberturas, soma dos meses do trimestre. */
   estrategicos: ['cob_cervejas', 'cob_heineken', 'cob_heineken_600', 'cob_eisenbahn_600', 'cob_cervejas_600'],
+  // aba Gerência abre em "Todas" (pedido de 18/12/2026): todas as gerências com as 5 coberturas; o botão do
+  // segmento filtra depois
+  todas: 'Todas',
 };
 
 const MotorAqui = () => (typeof MotorTAB !== 'undefined' ? MotorTAB : require('./motor.js'));
@@ -403,11 +406,18 @@ function tabelaDoNivel(dados, filtro, cfg) {
   cfg = cfg || CONFIG;
   const { nivel, botao } = filtro;
   const anomes = filtro.anomes || dados.ref.anomes;
-  const colunas = cfg.botoes[botao];
   const est = dados.estrutura;
   const seg = dados.seg;
+  const todas = botao === cfg.todas;
+  // "Todas" (só no nível gerência): as 5 coberturas nas colunas e o status de cada gerência pela regra do segmento
+  // dela (o mesmo "Bateu!" de quando se filtra pelo botão)
+  const colunas = todas ? cfg.estrategicos : cfg.botoes[botao];
   let linhas = [];
-  if (nivel === 'rota') {
+  if (todas && nivel === 'gc') {
+    linhas = est.ordemGC
+      .filter((gc) => !filtro.gc || gc === filtro.gc)
+      .map((gc) => montarLinha(dados, anomes, 'gc', gc, gcRotulo(gc), colunas, cfg.botoes[seg.classeGC[gc]] || [], cfg));
+  } else if (nivel === 'rota') {
     linhas = est.rotas
       .filter((r) => seg.botaoRota[r.id] === botao && (!filtro.gc || r.gc === filtro.gc) && (!filtro.sv || r.sv === filtro.sv)
         && casaBusca(r.id, filtro.busca))
@@ -494,7 +504,7 @@ function filtrosDoBotao(dados, botao, gc) {
   const svs = [...new Set(rotas.filter((r) => !gc || r.gc === gc).map((r) => r.sv))].sort(ordenarCodigo)
     .map((s) => ({ id: s, rotulo: svRotulo(s) }));
   // aba Gerência: as gerências da classe do botão (as mesmas linhas da tabela), não as das rotas
-  const gcsClasse = est.ordemGC.filter((g) => dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
+  const gcsClasse = est.ordemGC.filter((g) => botao === CONFIG.todas || dados.seg.classeGC[g] === botao).map((g) => ({ id: g, rotulo: est.nomesGC[g] || g }));
   return { gcs, svs, gcsClasse };
 }
 
@@ -506,7 +516,7 @@ function mesesDoSeletor(dados, botao, cfg, nivel) {
   cfg = cfg || CONFIG;
   return dados.meses.filter((m) => m.estado !== 'futuro').slice().reverse().map((m) => {
     const pm = dados.porMes[m.anomes] || {};
-    const tem = cfg.botoes[botao].some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
+    const tem = (botao === cfg.todas ? cfg.estrategicos : cfg.botoes[botao] || []).some((k) => pm[k] && pm[k].disponivel && (!nivel || !pm[k].niveis || pm[k].niveis.includes(nivel)));
     const sufixo = m.estado === 'vigente' ? '' : m.estado === 'previa' ? ' (prévia)' : m.estado === 'oficial' ? ' (oficial)' : '';
     return { anomes: m.anomes, rotulo: m.rotulo + sufixo + (tem ? '' : ' · sem dados'), habilitado: tem };
   });

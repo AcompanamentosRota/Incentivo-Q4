@@ -143,6 +143,20 @@ test('Gerência e Estratégicos: rótulo é o código resumido da GC', () => {
   assert.equal(A.gcRotulo('G1'), 'GC.G1');
 });
 
+test('Gerência "Todas": todas as gerências, as 5 coberturas e o status pela regra do segmento de cada uma', () => {
+  const d = dados();
+  const t = A.tabelaDoNivel(d, { nivel: 'gc', botao: 'Todas' });
+  assert.deepEqual(t.colunas, A.CONFIG.estrategicos);
+  assert.deepEqual(t.linhas.map((l) => l.id), d.estrutura.ordemGC);
+  for (const l of t.linhas) {
+    const b = d.seg.classeGC[l.id];
+    assert.deepEqual(l.status, A.tabelaDoNivel(d, { nivel: 'gc', botao: b }).linhas.find((x) => x.id === l.id).status);
+  }
+  assert.deepEqual(A.tabelaDoNivel(d, { nivel: 'gc', botao: 'Todas', gc: 'GY' }).linhas.map((l) => l.id), ['GY']);
+  assert.equal(A.filtrosDoBotao(d, 'Todas').gcsClasse.length, d.estrutura.ordemGC.length);
+  assert.ok(A.mesesDoSeletor(d, 'Todas', undefined, 'gc').length > 0); // não quebra a tela com "Todas"
+});
+
 test('Gerência: filtro de gerência só deixa a escolhida e o total soma só ela', () => {
   const t = A.tabelaDoNivel(dados(), { nivel: 'gc', botao: 'Barracuda', gc: 'GY' });
   assert.deepEqual(t.linhas.map((l) => l.id), ['GY']);
