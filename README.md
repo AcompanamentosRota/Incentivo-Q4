@@ -107,7 +107,7 @@ computador, sem a API, o painel usa essa base embutida inteira e avisa no rodap�
 
 Mudou algo em `painel-q4/src/` ou `painel-q4/data/`: rode `python painel-q4/scripts/build.py` e envie também o
 `frontend/desafio-q4.html` gerado. Testes: `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js`
-— 256 testes.
+— 262 testes.
 O mês de referência vem da API (`index.json` → `mes_referencia`) e os pilares de cada mês ficam em
 `painel-q4/src/adapter.js` → `CONFIG.pilaresConfig` (entradas de outubro, novembro e dezembro; desde 03/12/2026 os
 três meses têm os mesmos 5 pilares em cada canal, porque os coringas 4 e 5 de novembro e de dezembro repetem os de

@@ -638,6 +638,7 @@ const AVISOS_PUB = AJ.avisosPublicado || [];
 const N_NAV = (AJ.diferencas || []).length; // ajustes que só valem neste navegador (o que difere do publicado)
 const quandoAj = (s)=> s ? s.replace(/^(\d{4})-(\d\d)-(\d\d)T?/, '$3/$2/$1 ').trim() : ''; // '2026-10-29T15:00' -> '29/10/2026 15:00'
 const RTS = RES.pessoas.filter(p=>p.cargo==='RT'), SVS = RES.pessoas.filter(p=>p.cargo==='SV');
+const SO_SV = DADOS.rotas.filter(r=>r.soNaSupervisao).map(r=>r.rota); // rotas virtuais: na soma do SV, sem linha própria
 const MESA = {}; DADOS.rotas.forEach(r=>{ (MESA[svKey(r)]=MESA[svKey(r)]||[]).push(r); });
 const $ = (id)=>document.getElementById(id);
 const esc = (s)=>String(s).replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1024,14 +1025,19 @@ function renderDetalhe(){
   const nome = st.sv!=='Todas' ? 'Mesa '+st.sv : st.gc!=='Todas' ? 'Gerência '+st.gc : 'Todas as rotas';
   const segsSel = [...new Set(sc.map(p=>INFO[p.id].sub).filter(Boolean))].sort();
   const n = mesa ? mesa.rotas.length : sc.length;
+  // rotas virtuais (só na supervisão): sem linha na lista, mas dentro do total do recorte
+  const ocultas = ocultasDoRecorte(DADOS.rotas, { mesa:!!mesa, sv:st.sv, gc:st.gc, canal:st.canal, busca:b });
   $('dtitulo').innerHTML = `${esc(nome)} · ${esc(canalTela)}${segsSel.map(x=>segTag(x)).join('')} · ${n} ${n===1?'rota':'rotas'}`
-    + (mesa && mesa.outras ? `<span class="sg sc" title="O SV soma todas as rotas da mesa nos pilares da ${esc(canalTela)}">inclui ${mesa.outras} ${mesa.outras===1?'rota':'rotas'} da ${canalTela==='Mista'?'Segmentada':'Mista'}</span>` : '');
-  const agg = (get)=>{ let m=0,r=0,o=0; sc.forEach(p=>{ const x=get(p); if(x && x.pct!==null){ m+=x.meta; r+=x.real; o+=x.online; } }); return {m,r,o,pct:m>0?(r+o)/m*100:null,tf:m>0?M.faixaPontos(r+o,m):0}; };
+    + (mesa && mesa.outras ? `<span class="sg sc" title="O SV soma todas as rotas da mesa nos pilares da ${esc(canalTela)}">inclui ${mesa.outras} ${mesa.outras===1?'rota':'rotas'} da ${canalTela==='Mista'?'Segmentada':'Mista'}</span>` : '')
+    + (ocultas.length ? `<span class="sg sc" title="Rota sem vendedor, atendida só pelo supervisor: entra no total e não tem linha na lista">total inclui ${ocultas.length} ${ocultas.length===1?'rota virtual':'rotas virtuais'}</span>` : '');
+  const agg = (get, pl)=>{ let m=0,r=0,o=0; sc.forEach(p=>{ const x=get(p); if(x && x.pct!==null){ m+=x.meta; r+=x.real; o+=x.online; } });
+    ocultas.forEach(q=>{ const x=medidaDaRota(q, pl, REFRI_COMP, FONTE_MIS, CONFIG); if(x){ m+=x.meta; r+=x.real; o+=x.online; } }); return {m,r,o,pct:m>0?(r+o)/m*100:null,tf:m>0?M.faixaPontos(r+o,m):0}; };
   // mesa: os totais são os do SV no motor (iguais aos da aba Supervisão), não a soma da lista filtrada
   const doSV = (x)=> !x ? {m:0,r:0,o:0,pct:null,tf:0} : {m:x.meta||0, r:x.real||0, o:x.online||0, pct:x.pct, tf:x.pontos};
-  const dia = (fonte)=>{ let s=0,any=false; base.forEach(p=>{ const v=INFO[p.id].v[fonte]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); return any?numF(s):'–'; };
-  const ar = mesa ? doSV(mesa.sv.refri) : agg(p=>p.refri);
-  const diaRfGrupo = (()=>{ let s=0,any=false; base.forEach(p=>{ REFRI_COMP.forEach(g=>{ const v=INFO[p.id].v[g]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); }); return any?numF(s):'–'; })();
+  const linhasDia = base.map(p=>INFO[p.id]).concat(ocultas);
+  const dia = (fonte)=>{ let s=0,any=false; linhasDia.forEach(q=>{ const v=q.v[fonte]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); return any?numF(s):'–'; };
+  const ar = mesa ? doSV(mesa.sv.refri) : agg(p=>p.refri, { nome:'Refrigerantes' });
+  const diaRfGrupo = (()=>{ let s=0,any=false; linhasDia.forEach(q=>{ REFRI_COMP.forEach(g=>{ const v=q.v[g]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); }); return any?numF(s):'–'; })();
   $('dsub').innerHTML = REFRI_CAT ? '' : `Refrigerantes<span class="tag">provisório</span>`;
   // mesa com apuração trocada: o total do SV não é a soma das rotas listadas (senão parece erro de cálculo)
   const avTroca = mesa ? avisoDaMesaTrocada(trocasDoSV(mesa.sv.id), MES) : null;
@@ -1050,7 +1056,7 @@ function renderDetalhe(){
     const sub = 'pilar '+(i+1)+(i>=3?' · coringa':'');
     if(compacta(pl)) return `<div class="card"><div class="n">${esc(pl.nome)}<small>${sub}</small></div><div class="big">100,0%</div><i class="bar"><b class="t3" style="width:95%"></b></i><div class="txt">Validada em outubro: entra com 100% e vale ${M.faixaPontos(R.missaoValidadaPct,100)} pontos. Sem meta e real neste mês.</div></div>`;
     if(missaoSemDados(pl)) return `<div class="card"><div class="n">${esc(pl.nome)}<small>${sub}</small></div><div class="big">-</div><i class="bar"><b class="t0" style="width:0%"></b></i><div class="txt"><b>Sem dados de Missões Guiadas.</b> ${motivoMissao()}</div></div>`;
-    const a = mesa ? doSV(mesa.sv.pilares.find(x=>x.nome===pl.nome)) : agg(p=>p.pilares.find(x=>x.nome===pl.nome)), tt = tier(a.tf);
+    const a = mesa ? doSV(mesa.sv.pilares.find(x=>x.nome===pl.nome)) : agg(p=>p.pilares.find(x=>x.nome===pl.nome), pl), tt = tier(a.tf);
     const w = a.pct===null?0:Math.min(100,a.pct/105*100).toFixed(0);
     return `<div class="card"><div class="n">${esc(pl.nome.replace('Volume ',''))}<small>${sub}</small></div><div class="big">${a.pct===null?'-':M.fmtPct(a.pct)}</div><i class="bar"><b class="t${tt}" style="width:${w}%"></b></i>
       <div class="mg${semMetaDia(pl)?' m3':''}"><div><small>Meta</small><b>${numF(a.m)}</b></div><div><small>Real</small><b>${numF(a.r)}</b></div><div><small>Online</small><b>${numF(a.o)}</b></div>${semMetaDia(pl)?'':`<div><small>Meta dia</small><b>${dia(fonteDe(pl.nome))}</b></div>`}</div></div>`;
@@ -1496,6 +1502,7 @@ const SEC = [
       [api?'Rotas na API (sem as eventuais)':'Rotas no modelo de metas',DADOS.meta.totalRotasModelo],
       ['Supervisões com rotas no painel',new Set(DADOS.rotas.map(r=>r.sv)).size],
       ['Rotas com canal definido (Mista '+RTS.filter(p=>p.canal==='Mista').length+' · Segmentada '+RTS.filter(p=>p.canal==='Segmentada').length+')',RTS.length],
+      ...(SO_SV.length ? [['Rotas virtuais, sem vendedor: somam na supervisão e na gerência e não têm linha no acompanhamento',SO_SV.map(esc).join(', ')]] : []),
       ['Rotas sem canal na base de segmentação (ficam fora do ranking)',sc.length],
       ['Rotas em dois segmentos (vale o de maior volume realizado)',du.length],
       [api?'Rota com segmento que não está na API':'Rota com segmento e sem meta no modelo',DADOS.segSemInfos.map(r=>'Rota '+esc(r)).join(', ')||'0']])}
@@ -1643,7 +1650,7 @@ function segBlocoHtml(sv, pend){
       return `<tr data-rota="${esc(l.rota)}" class="${valEdic(l)!==l.atual?'mud':''}"><td>${esc(l.rota)}</td><td>${esc(l.gc)}</td>
       <td>${esc(l.canal||'Sem canal')}</td><td>${l.sub?segTag(l.sub, !l.canal):'–'}</td><td>${origemSeg(l)}</td>
       <td><select data-rota="${esc(l.rota)}" aria-label="Canal e segmento da rota ${esc(l.rota)}">${opcoesSeg(valEdic(l))}</select></td>
-      <td>${et==='sem-canal' ? '<span class="sg sc">Sem canal</span>' : et==='difere-sv' ? `<span class="sg" title="A rota está na ${esc(novo)} e o SV na ${esc(cm.canal)}: só informativo, não bloqueia">Difere do SV</span>` : '–'}</td>
+      <td>${et==='sem-canal' ? '<span class="sg sc">Sem canal</span>' : et==='difere-sv' ? `<span class="sg" title="A rota está na ${esc(novo)} e o SV na ${esc(cm.canal)}: só informativo, não bloqueia">Difere do SV</span>` : '–'}${SO_SV.includes(l.rota) ? ' <span class="sg sc" title="Rota virtual: soma no SV e na gerência e não aparece no acompanhamento. Deixar sem canal tira o volume dela do SV">Só na supervisão</span>' : ''}</td>
       <td><button class="adm-btn" type="button" data-restaurar="${esc(l.rota)}"${valEdic(l)===l.padrao?' disabled':''} title="Base: ${esc(rotuloSeg(l.padrao))}">Restaurar padrão</button></td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
