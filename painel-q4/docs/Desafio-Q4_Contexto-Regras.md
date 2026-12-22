@@ -1,4 +1,9 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v5.0 (08/12/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v5.1 (22/12/2026)
+
+**v5.1:** **rota virtual só na supervisão** (decisão de 22/12/2026; seção 1). A rota sem vendedor alocado,
+atendida só pelo supervisor, **soma no SV, na gerência e na Band** e **não aparece** no acompanhamento do Consultor:
+sem linha, pontos, posição ou status. A lista é configuração (`ajustes.json` → `rotasSoNaSupervisao`) e hoje tem a
+**T35**. Nenhum número de supervisão, gerência ou Band muda, nem a posição oficial de nenhuma rota.
 
 **v5.0:** duas decisões de regulamento, as duas informadas pela **Karen em 08/12/2026** (seções 1, 3, 6, 7, 8 e 9).
 **(1) O mínimo de pontos do Consultor é 20 no mês**, em vigor desde **24/11/2026**: a redação das versões v3.6 a
@@ -203,6 +208,7 @@ v3.6: a Rota não recebe o +5.
 - **Participantes:** Supervisores (SV) e Consultores de Vendas (Rota/RT), em um canal: **Mista**, **Segmentada** ou **Sem canal** (ver abaixo). Cada Consultor pertence à "mesa" de um SV (campo `id_supervisor` no cadastro).
 - **Canal × segmento (decisão de 28/10/2026; "Mini e Mod = Segmentada" confirmado em 30/10/2026):** para a regra existem três situações — **Mista**, **Segmentada** e **Sem canal**. O **segmento** é só etiqueta e não muda a regra: Segmentada → **Mini** ou **Mod**; Sem canal → **Neutraliza**, **Eventual**, **Coke Net** ou **Virtual**; Mista não tem segmento. **Mini e Mod são o mesmo canal** para tudo: pilares, ranking, premiação e confronto.
   - A rota **Sem canal** fica **fora dos pontos, do ranking e da premiação da Rota**, e aparece como alerta no painel, com o segmento dela.
+  - **Rota virtual só na supervisão (decisão de 22/12/2026):** rota **com canal**, mas sem vendedor alocado, que só o supervisor atende. O volume e a meta dela **continuam na soma do SV, da gerência e da Band**, em todos os meses do trimestre; ela **não é Consultor**: não tem linha, pontos, posição nem premiação. Fica declarada em `ajustes.json` → `rotasSoNaSupervisao` (hoje, T35). É diferente de deixar a rota Sem canal, que hoje também a tira da soma do SV (item abaixo).
   - O **volume e a meta** da rota Sem canal **contam na soma do SV** (decisão informada em 30/10/2026). Decidido, com **implementação pendente**: hoje o painel ainda deixa essas rotas fora da soma do SV (seção 9).
 - **Canal do SV (decisão de 29/10/2026) ⚠️:** cada SV aparece em **um canal só** — o escolhido pelo admin ou, sem escolha, o da **maioria das rotas da mesa**. **Empate** (mesmo número de rotas Mista e Segmentada) deixa o SV **fora do ranking**, com aviso no painel, até o admin escolher. O SV é medido nos pilares do canal dele; cada rota continua no ranking do canal dela.
 - **Mecânica:** (1) pontos por desempenho em 5 pilares; (2) confrontos entre SVs (+5 pontos **só para o SV vencedor**, que só entram depois do fechamento do mês); (3) gatilhos para validar pontos e entrar na premiação; (4) ranking por cargo e canal.

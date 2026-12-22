@@ -1696,6 +1696,7 @@ function comCanais(base, canais) {
 async function carregarDados(base, cfg, ajustes, hoje) {
   cfg = cfg || CONFIG;
   const canais = ajustes ? ajustes.canais : null, canaisSV = ajustes ? ajustes.canaisSV : null;
+  const pronto = (d) => marcarSoNaSupervisao(aplicarCanalSV(d, canaisSV), ajustes ? ajustes.rotasSoNaSupervisao : null);
   const ler = async (caminho) => {
     const r = await fetch(cfg.api + caminho, { cache: 'no-cache' });
     if (!r.ok) throw new Error(`${caminho}: HTTP ${r.status}`);
@@ -1706,7 +1707,7 @@ async function carregarDados(base, cfg, ajustes, hoje) {
     index = await ler('index.json');
     gerencias = await Promise.all(index.gerencias.map((g) => ler(g.arquivo)));
   } catch (erro) {
-    return aplicarCanalSV(daBase(base, canais, `API indisponível (${erro.message})`, hoje), canaisSV);
+    return pronto(daBase(base, canais, `API indisponível (${erro.message})`, hoje));
   }
   // O resumo.json só traz o total da empresa (aba Estratégicos): se faltar, o painel segue com a soma das gerências
   try { resumo = await ler('resumo.json'); } catch (e) { erroResumo = e.message; }
@@ -1715,7 +1716,7 @@ async function carregarDados(base, cfg, ajustes, hoje) {
     const fora = daBase(base, canais, `a API está em ${index.mes_referencia.rotulo}, fora do trimestre do painel`, hoje);
     fora.rotas = []; fora.semCanal = [];
     fora.meta.semCalculo = `A API está em ${index.mes_referencia.rotulo}, fora do Desafio Q4 ${cfg.ano}`;
-    return aplicarCanalSV(fora, canaisSV);
+    return pronto(fora);
   }
   if (erroResumo) d.meta.aviso = [d.meta.aviso, `o total da empresa veio da soma das gerências (${erroResumo})`].filter(Boolean).join('; ');
   // Missões Guiadas (missoes.json): lido só quando algum mês do trimestre até o de referência tem meta configurada
@@ -1731,7 +1732,7 @@ async function carregarDados(base, cfg, ajustes, hoje) {
   }
   if (d.meta.semCalculo) d.meta.aviso = [d.meta.semCalculo, d.meta.aviso].filter(Boolean).join('; ');
   else await carregarFechados(d, index, ler, base, cfg, canais, ajustes ? ajustes.flashFechado : null);
-  return aplicarCanalSV(d, canaisSV);
+  return pronto(d);
 }
 
 /*
@@ -1871,6 +1872,72 @@ function normalizarTrocas(lista, avisos) {
     out.push(t);
   });
   return out;
+}
+
+/*
+ * Rotas só na supervisão (decisão de 22/12/2026): rota VIRTUAL, sem vendedor alocado, que só o supervisor
+ * atende. O volume e a meta dela continuam na soma do SV, da gerência e da Band, exatamente como antes; a rota não
+ * tem linha, pontos, posição nem status como Consultor. ajustes.json -> rotasSoNaSupervisao: ["T35"]. Campo opcional;
+ * a Administração não o edita e o copia ao publicar (`ajustesParaPublicar`). É diferente de tirar o canal da rota
+ * (`canais` -> canal null), que a deixa fora também da soma do SV: aqui o canal dela NÃO muda.
+ */
+function normalizarSoNaSupervisao(lista, avisos) {
+  const out = [];
+  const av = (t) => { if (avisos) avisos.push(t); };
+  if (lista !== undefined && lista !== null && !Array.isArray(lista)) av('rotasSoNaSupervisao: precisa ser uma lista de rotas: ignorado');
+  (Array.isArray(lista) ? lista : []).forEach((x, i) => {
+    if (!textoOk(x, 20)) return av(`rotasSoNaSupervisao: item ${i + 1} (${JSON.stringify(x)}) não é um código de rota: ignorado`);
+    if (!out.includes(x.trim())) out.push(x.trim());
+  });
+  return out;
+}
+
+/** Marca `soNaSupervisao` nas rotas da lista, no mês corrente e nos fechados. Não altera a entrada. Rota da lista que
+ *  não está entre as rotas com canal do mês não tem o que esconder nem o que somar: vira aviso, nunca silêncio. */
+function marcarSoNaSupervisao(dados, lista) {
+  if (!lista || !lista.length) return dados;
+  const marcar = (rotas) => rotas.map((r) => (lista.includes(r.rota) ? Object.assign({}, r, { soNaSupervisao: true }) : r));
+  const rotas = marcar(dados.rotas);
+  const semEfeito = dados.rotas.length ? lista.filter((id) => !rotas.some((r) => r.rota === id)) : [];
+  const meta = !semEfeito.length ? dados.meta : Object.assign({}, dados.meta, { aviso: [dados.meta.aviso,
+    `rota só na supervisão que não está entre as rotas com canal do mês (${semEfeito.join(', ')}): o volume dela não entra no SV`]
+    .filter(Boolean).join('; ') });
+  return Object.assign({}, dados, { meta, rotas,
+    fechados: (dados.fechados || []).map((f) => Object.assign({}, f, { rotas: marcar(f.rotas) })) });
+}
+
+/** Rotas só na supervisão que entram no total do recorte da aba Detalhe. Mesa (`mesa`): todas as do SV, de qualquer
+ *  canal, como a soma do SV. Sem mesa: as do canal e da gerência do filtro; com busca, o total é só do que foi buscado. */
+function ocultasDoRecorte(rotas, f) {
+  return (rotas || []).filter((r) => r.soNaSupervisao && (f.sv === 'Todas' || r.sv === f.sv)
+    && (f.mesa || (r.canal === f.canal && (f.gc === 'Todas' || r.gc === f.gc) && !f.busca)));
+}
+
+/** Medida de uma rota num pilar (ou em 'Refrigerantes'), para somar a rota sem linha ao total do recorte: a mesma linha
+ *  que entra no motor. Sem meta ou sem real, null — fora da soma, como as demais. */
+function medidaDaRota(r, pilar, compRefri, fonteMis, cfg) {
+  const I = cfg.idx;
+  const v = pilar.tipo === 'missao' ? linhaDasMissoes(fonteMis, r.rota, I)
+    : pilar.nome === 'Refrigerantes' ? refriDaRota(r, compRefri, I).linha
+      : r.v[cfg.fonteDoPilar[pilar.nome]] || VAZIO;
+  if (!(v[I.meta] > 0) || v[I.real] === null || v[I.real] === undefined) return null;
+  return { meta: v[I.meta], real: v[I.real], online: v[I.online] || 0 };
+}
+
+/** Refrigerantes de uma rota: soma dos componentes com meta (nula ou zero fica fora); falta de real anula o real. */
+function refriDaRota(r, compRefri, I) {
+  let meta = 0, real = 0, online = 0, usados = 0, realFalta = false;
+  const excluidos = [];
+  for (const g of compRefri) {
+    const v = r.v[g] || VAZIO;
+    if (!(v[I.meta] > 0)) { excluidos.push(g); continue; }
+    usados++; meta += v[I.meta];
+    if (v[I.real] === null) realFalta = true; else real += v[I.real];
+    online += v[I.online] || 0;
+  }
+  const linha = [null, null, null, null, null];
+  linha[I.meta] = usados ? meta : null; linha[I.real] = realFalta || !usados ? null : real; linha[I.online] = online;
+  return { linha, excluidos, usados };
 }
 
 /*
@@ -2016,7 +2083,7 @@ function linhasDasTrocas(trocas, recusas) {
 }
 
 const CAMPOS_AJUSTES = ['versao', 'atualizado_em', 'regras', 'pilares', 'canais', 'canaisSV', 'agrupadores',
-  'confrontos', 'flashFechado', 'missoes', 'trocasSV'];
+  'confrontos', 'flashFechado', 'missoes', 'trocasSV', 'rotasSoNaSupervisao'];
 /* Chaves do ajustes.json que pertencem a OUTROS painéis (16/11/2026, etapa 4R): o Q4 não lê nem valida, e não avisa
    delas; a Administração do Q4 as copia sem mudar nada ao publicar (`ajustesParaPublicar`). `campari` é do Campari Club. */
 const CAMPOS_OUTROS_PAINEIS = ['campari'];
@@ -2122,10 +2189,11 @@ function normalizarAjustes(aj, avisos) {
   const flashFechado = normalizarFlash(aj.flashFechado, CONFIG.ano, avisos);
   const missoes = normalizarMissoes(aj.missoes, avisos);
   const trocasSV = normalizarTrocas(aj.trocasSV, avisos);
+  const rotasSoNaSupervisao = normalizarSoNaSupervisao(aj.rotasSoNaSupervisao, avisos);
   if (!Object.keys(regras).length && !Object.keys(pilares).length && !Object.keys(canais).length && !Object.keys(canaisSV).length
       && !agrupadores.length && !confrontos.length && !Object.keys(flashFechado).length && !Object.keys(missoes).length
-      && !trocasSV.length) return null;
-  return { atualizado_em: typeof aj.atualizado_em === 'string' ? aj.atualizado_em : null, regras, pilares, canais, canaisSV, agrupadores, confrontos, flashFechado, missoes, trocasSV };
+      && !trocasSV.length && !rotasSoNaSupervisao.length) return null;
+  return { atualizado_em: typeof aj.atualizado_em === 'string' ? aj.atualizado_em : null, regras, pilares, canais, canaisSV, agrupadores, confrontos, flashFechado, missoes, trocasSV, rotasSoNaSupervisao };
 }
 
 /** Aplica os agrupadores extras (em cfg) e as regras (no REGRAS do motor); com `mes`, também os pilares coringa.
@@ -2166,7 +2234,7 @@ const MotorPadrao = JSON.parse(JSON.stringify(MotorRegras())); // REGRAS do moto
 const CHAVES_REGRAS = ['faixas', 'gatilhoVolumePct', 'bonusConfronto', 'gatilhoPontos.RT', 'gatilhoPontos.SV',
   'gatilhoPontos.BAND', 'premiadas.RT.Mista', 'premiadas.RT.Segmentada', 'premiadas.SV.Mista',
   'premiadas.SV.Segmentada'].map((k) => 'regras:' + k);
-const ORDEM_TIPOS = ['regras', 'pilares', 'missoes', 'canaisSV', 'canais', 'agrupadores', 'confrontos', 'trocas', 'flash'];
+const ORDEM_TIPOS = ['regras', 'pilares', 'missoes', 'canaisSV', 'canais', 'soNaSupervisao', 'agrupadores', 'confrontos', 'trocas', 'flash'];
 const ROTULOS_REGRAS = {
   faixas: 'Faixas de pontos', gatilhoVolumePct: 'Gatilho de Refrigerantes (%)', bonusConfronto: 'Bônus do confronto (pontos)',
   'gatilhoPontos.RT': 'Mínimo da Rota (pontos no mês)', 'gatilhoPontos.SV': 'Mínimo do SV (pontos no trimestre)',
@@ -2201,13 +2269,14 @@ function itensDosAjustes(aj) {
   for (const t of aj.trocasSV || []) out[`trocas:${t.mes}|${t.a}|${t.b}`] =
     { mes: t.mes, a: t.a, b: t.b, motivo: t.motivo || null, solicitado_por: t.solicitado_por || null,
       autorizado_por: t.autorizado_por || null, em: t.em || null };
+  for (const rota of aj.rotasSoNaSupervisao || []) out['soNaSupervisao:' + rota] = true;
   return out;
 }
 
 /** {chave: valor} -> objeto no formato do ajustes.json (mínimo de pontos e premiadas completos com o padrão). */
 function objetoDosItens(itens, padrao) {
   padrao = padrao || MotorPadrao;
-  const aj = { regras: {}, pilares: {}, canais: {}, canaisSV: {}, agrupadores: [], confrontos: [], flashFechado: {}, missoes: {}, trocasSV: [] }, r = {};
+  const aj = { regras: {}, pilares: {}, canais: {}, canaisSV: {}, agrupadores: [], confrontos: [], flashFechado: {}, missoes: {}, trocasSV: [], rotasSoNaSupervisao: [] }, r = {};
   for (const [chave, v] of Object.entries(itens || {})) {
     if (v === null || v === undefined) continue;
     const [tipo, id] = partesChave(chave);
@@ -2215,6 +2284,7 @@ function objetoDosItens(itens, padrao) {
     else if (tipo === 'pilares' || tipo === 'canais' || tipo === 'canaisSV' || tipo === 'missoes') aj[tipo][id] = v;
     else if (tipo === 'agrupadores' || tipo === 'confrontos') aj[tipo].push(v);
     else if (tipo === 'trocas') aj.trocasSV.push(v);
+    else if (tipo === 'soNaSupervisao') aj.rotasSoNaSupervisao.push(id);
     else if (tipo === 'flash') aj.flashFechado[id] = v;
   }
   const de = (id) => (id in r ? r[id] : regraPadrao(id, padrao));
@@ -2234,6 +2304,7 @@ function rotuloItem(chave) {
   if (tipo === 'missoes') return `Missões Guiadas · ${NOMES_MES[Number(id)] || id}`;
   if (tipo === 'canais') return `Canal da rota ${id}`;
   if (tipo === 'canaisSV') return `Canal do SV ${id}`;
+  if (tipo === 'soNaSupervisao') return `Rota ${id} só na supervisão`;
   if (tipo === 'agrupadores') return `Agrupador extra ${id}`;
   if (tipo === 'flash') return `Flash de vendas de ${NOMES_MES[Number(id.slice(4))] || id}`;
   if (tipo === 'confrontos') {
@@ -2249,7 +2320,7 @@ function rotuloItem(chave) {
 /** Valor do ajuste para a tela; null = ausente (padrão, ou não existe). */
 function textoItem(chave, v) {
   const [tipo, id] = partesChave(chave);
-  if (v === null || v === undefined) return ({ canais: 'padrão da base', canaisSV: 'maioria das rotas', pilares: 'padrão do mês', flash: 'ainda não fechou', missoes: 'padrão do mês', trocas: 'sem troca' })[tipo] || 'não existe';
+  if (v === null || v === undefined) return ({ canais: 'padrão da base', canaisSV: 'maioria das rotas', pilares: 'padrão do mês', flash: 'ainda não fechou', missoes: 'padrão do mês', trocas: 'sem troca', soNaSupervisao: 'aparece no acompanhamento' })[tipo] || 'não existe';
   if (tipo === 'missoes') return `meta ${String(v.metaPorRota).replace('.', ',')} por rota · ${v.contam.join(', ')}`;
   if (tipo === 'regras' && id === 'faixas') return v.map((f) => `${String(f.min).replace('.', ',')}%: ${f.pontos} pts`).join(' · ');
   if (tipo === 'regras') return String(v).replace('.', ',');
@@ -2257,6 +2328,7 @@ function textoItem(chave, v) {
   if (tipo === 'canais') return rotuloSeg(valorSeg(v.canal, v.sub));
   if (tipo === 'agrupadores') return `${v.nome} (${v.agrupador})`;
   if (tipo === 'confrontos') return 'pilar ' + String(v.pilar).replace('Volume ', '');
+  if (tipo === 'soNaSupervisao') return 'soma no SV e na gerência, sem linha própria';
   if (tipo === 'trocas') return v.motivo || 'apuração trocada entre as duas supervisões';
   if (tipo === 'flash') return 'fechado' + (dataBr(v.em) ? ' em ' + dataBr(v.em) : '');
   return String(v);
@@ -3053,7 +3125,8 @@ function pontosBand(dados, itens, cfg) {
 /*
  * Dados do painel -> entrada do motor, com todos os meses do trimestre até o de referência: os fechados
  * (dados.fechados, online = 0) e o corrente (dados.rotas). Cada mês usa os pilares daquele mês; a mesa do SV em
- * cada mês é a supervisão da rota naquele mês. Pessoas = rotas e supervisões do mês corrente.
+ * cada mês é a supervisão da rota naquele mês. Pessoas = rotas e supervisões do mês corrente; a rota só na supervisão
+ * (`soNaSupervisao`) entra na soma da mesa e não vira pessoa.
  * `trocas` (ajustes.json -> trocasSV) vai inteiro para o motor, que aplica cada uma no mês dela depois de apurar os
  * confrontos daquele mês; aqui só se repassa, nada é trocado nem calculado.
  */
@@ -3088,11 +3161,12 @@ function montarEntrada(dados, cfg, confrontos, trocas) {
     const valorDoPilar = (r, pl) => (pl.tipo === 'missao' ? linhaDasMissoes(fonteMis, r.rota, I) : r.v[cfg.fonteDoPilar[pl.nome]] || VAZIO);
     const svAgg = {};
     for (const r of rotas) {
-      if (corrente) pessoas.push({ id: r.rota, nome: 'Rota ' + r.rota, cargo: 'RT', canal: r.canal, unidade: r.gc, sub: r.sub, id_supervisor: svKey(r) });
+      const temLinha = !r.soNaSupervisao; // rota virtual: só soma na mesa, não é Consultor (sem medida própria no motor)
+      if (corrente && temLinha) pessoas.push({ id: r.rota, nome: 'Rota ' + r.rota, cargo: 'RT', canal: r.canal, unidade: r.gc, sub: r.sub, id_supervisor: svKey(r) });
       // a mesa soma no SV do canal dele (empate sem escolha: sem SV); o SV mede cada rota nos pilares do canal DELE
       const canalSV = r.svCanal !== undefined ? r.svCanal : r.canal;
       const ag = canalSV ? (svAgg[svKey(r)] = svAgg[svKey(r)] || { sv: r.sv, canal: canalSV, gc: r.gc, p: {} }) : null;
-      for (const pl of (pilaresDoMes(cfg, mes, r.canal) || []).filter(comDado)) {
+      if (temLinha) for (const pl of (pilaresDoMes(cfg, mes, r.canal) || []).filter(comDado)) {
         const v = valorDoPilar(r, pl);
         medidas.push({ id: r.rota, mes, pilar: pl.nome, meta: v[I.meta], real: v[I.real], online: v[I.online], hoje: v[I.hoje], metaDia: v[I.metaDia] });
       }
@@ -3102,17 +3176,12 @@ function montarEntrada(dados, cfg, confrontos, trocas) {
         if (v[I.meta] > 0 && v[I.real] !== null) somar(ag.p, pl.nome, { meta: v[I.meta], real: v[I.real], online: v[I.online] || 0 });
       }
       // Gatilho de Refrigerantes: componentes sem meta (nula ou zero) ficam fora da soma
-      let meta = 0, real = 0, online = 0, usados = 0, realFalta = false, excluidos = [];
-      for (const g of compRefri) {
-        const v = r.v[g] || VAZIO;
-        if (!(v[I.meta] > 0)) { excluidos.push(g); continue; }
-        usados++; meta += v[I.meta];
-        if (v[I.real] === null) realFalta = true; else real += v[I.real];
-        online += v[I.online] || 0;
+      const { linha: rf, excluidos, usados } = refriDaRota(r, compRefri, I);
+      if (temLinha) {
+        if (corrente && excluidos.length) notasRefri.push({ rota: r.rota, excluidos, usados });
+        medidas.push({ id: r.rota, mes, pilar: 'Refrigerantes', meta: rf[I.meta], real: rf[I.real], online: rf[I.online] });
       }
-      if (corrente && excluidos.length) notasRefri.push({ rota: r.rota, excluidos, usados });
-      medidas.push({ id: r.rota, mes, pilar: 'Refrigerantes', meta: usados ? meta : null, real: realFalta || !usados ? null : real, online });
-      if (ag && usados && !realFalta) somar(ag.p, 'Refrigerantes', { meta, real, online });
+      if (ag && rf[I.real] !== null) somar(ag.p, 'Refrigerantes', { meta: rf[I.meta], real: rf[I.real], online: rf[I.online] });
     }
     // Supervisor (PROVISÓRIO): soma de todas as rotas da mesa nos pilares do canal do SV; rota sem meta ou sem real fica fora
     for (const k of Object.keys(svAgg)) {
@@ -3447,6 +3516,11 @@ function contextoFechamento(c, cfg) {
       + `foram decididos com os dados verdadeiros, e nenhum adversário mudou de resultado).`
       + (t.detalhe ? ' ' + t.detalhe : '')]);
   }
+  const soSV = ((c.dados && c.dados.rotas) || []).filter((r) => r.soNaSupervisao).map((r) => r.rota);
+  if (soSV.length) {
+    linhas.push(['Rotas só na supervisão', `${soSV.join(', ')}: rota virtual, sem vendedor. O volume e a meta entram na `
+      + 'Supervisão e nos Estratégicos; a rota não tem linha na aba Consultores']);
+  }
   if (c.simulado) linhas.push(['ATENÇÃO', 'DADOS SIMULADOS: este fechamento não é real']);
   if (c.semPilares) linhas.push(['ATENÇÃO', `${c.semPilares}: nada foi calculado neste mês`]);
   if (!c.estrat && c.motivoEstrat) linhas.push(['Estratégicos indisponível', c.motivoEstrat]);
@@ -3645,6 +3719,7 @@ if (typeof module === 'object' && module.exports) {
                      carregarAjustes, urlPublicacao, MotorPadrao, itensDosAjustes, objetoDosItens, rotuloItem, textoItem,
                      diferencasAjustes, mesclarAjustes, itensDoNavegador, navegadorParaSalvar, semItens, motivoJsonInvalido,
                      ajustesParaPublicar, CAMPOS_AJUSTES, CAMPOS_OUTROS_PAINEIS,
+                     normalizarSoNaSupervisao, marcarSoNaSupervisao, ocultasDoRecorte, medidaDaRota,
                      TROCAS_MAX, normalizarTrocas, nomeDoSvId, etiquetaDaTroca, textoDaTroca, celulaDaTroca,
                      avisoDaMesaTrocada, linhasDasTrocas,
                      normalizarFlash, estadoFechado, dataBr, totaisDoFechado,
@@ -3705,6 +3780,7 @@ const AVISOS_PUB = AJ.avisosPublicado || [];
 const N_NAV = (AJ.diferencas || []).length; // ajustes que só valem neste navegador (o que difere do publicado)
 const quandoAj = (s)=> s ? s.replace(/^(\d{4})-(\d\d)-(\d\d)T?/, '$3/$2/$1 ').trim() : ''; // '2026-10-29T15:00' -> '29/10/2026 15:00'
 const RTS = RES.pessoas.filter(p=>p.cargo==='RT'), SVS = RES.pessoas.filter(p=>p.cargo==='SV');
+const SO_SV = DADOS.rotas.filter(r=>r.soNaSupervisao).map(r=>r.rota); // rotas virtuais: na soma do SV, sem linha própria
 const MESA = {}; DADOS.rotas.forEach(r=>{ (MESA[svKey(r)]=MESA[svKey(r)]||[]).push(r); });
 const $ = (id)=>document.getElementById(id);
 const esc = (s)=>String(s).replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -4091,14 +4167,19 @@ function renderDetalhe(){
   const nome = st.sv!=='Todas' ? 'Mesa '+st.sv : st.gc!=='Todas' ? 'Gerência '+st.gc : 'Todas as rotas';
   const segsSel = [...new Set(sc.map(p=>INFO[p.id].sub).filter(Boolean))].sort();
   const n = mesa ? mesa.rotas.length : sc.length;
+  // rotas virtuais (só na supervisão): sem linha na lista, mas dentro do total do recorte
+  const ocultas = ocultasDoRecorte(DADOS.rotas, { mesa:!!mesa, sv:st.sv, gc:st.gc, canal:st.canal, busca:b });
   $('dtitulo').innerHTML = `${esc(nome)} · ${esc(canalTela)}${segsSel.map(x=>segTag(x)).join('')} · ${n} ${n===1?'rota':'rotas'}`
-    + (mesa && mesa.outras ? `<span class="sg sc" title="O SV soma todas as rotas da mesa nos pilares da ${esc(canalTela)}">inclui ${mesa.outras} ${mesa.outras===1?'rota':'rotas'} da ${canalTela==='Mista'?'Segmentada':'Mista'}</span>` : '');
-  const agg = (get)=>{ let m=0,r=0,o=0; sc.forEach(p=>{ const x=get(p); if(x && x.pct!==null){ m+=x.meta; r+=x.real; o+=x.online; } }); return {m,r,o,pct:m>0?(r+o)/m*100:null,tf:m>0?M.faixaPontos(r+o,m):0}; };
+    + (mesa && mesa.outras ? `<span class="sg sc" title="O SV soma todas as rotas da mesa nos pilares da ${esc(canalTela)}">inclui ${mesa.outras} ${mesa.outras===1?'rota':'rotas'} da ${canalTela==='Mista'?'Segmentada':'Mista'}</span>` : '')
+    + (ocultas.length ? `<span class="sg sc" title="Rota sem vendedor, atendida só pelo supervisor: entra no total e não tem linha na lista">total inclui ${ocultas.length} ${ocultas.length===1?'rota virtual':'rotas virtuais'}</span>` : '');
+  const agg = (get, pl)=>{ let m=0,r=0,o=0; sc.forEach(p=>{ const x=get(p); if(x && x.pct!==null){ m+=x.meta; r+=x.real; o+=x.online; } });
+    ocultas.forEach(q=>{ const x=medidaDaRota(q, pl, REFRI_COMP, FONTE_MIS, CONFIG); if(x){ m+=x.meta; r+=x.real; o+=x.online; } }); return {m,r,o,pct:m>0?(r+o)/m*100:null,tf:m>0?M.faixaPontos(r+o,m):0}; };
   // mesa: os totais são os do SV no motor (iguais aos da aba Supervisão), não a soma da lista filtrada
   const doSV = (x)=> !x ? {m:0,r:0,o:0,pct:null,tf:0} : {m:x.meta||0, r:x.real||0, o:x.online||0, pct:x.pct, tf:x.pontos};
-  const dia = (fonte)=>{ let s=0,any=false; base.forEach(p=>{ const v=INFO[p.id].v[fonte]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); return any?numF(s):'–'; };
-  const ar = mesa ? doSV(mesa.sv.refri) : agg(p=>p.refri);
-  const diaRfGrupo = (()=>{ let s=0,any=false; base.forEach(p=>{ REFRI_COMP.forEach(g=>{ const v=INFO[p.id].v[g]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); }); return any?numF(s):'–'; })();
+  const linhasDia = base.map(p=>INFO[p.id]).concat(ocultas);
+  const dia = (fonte)=>{ let s=0,any=false; linhasDia.forEach(q=>{ const v=q.v[fonte]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); return any?numF(s):'–'; };
+  const ar = mesa ? doSV(mesa.sv.refri) : agg(p=>p.refri, { nome:'Refrigerantes' });
+  const diaRfGrupo = (()=>{ let s=0,any=false; linhasDia.forEach(q=>{ REFRI_COMP.forEach(g=>{ const v=q.v[g]; if(v && v[4]!=null){ s+=v[4]; any=true; } }); }); return any?numF(s):'–'; })();
   $('dsub').innerHTML = REFRI_CAT ? '' : `Refrigerantes<span class="tag">provisório</span>`;
   // mesa com apuração trocada: o total do SV não é a soma das rotas listadas (senão parece erro de cálculo)
   const avTroca = mesa ? avisoDaMesaTrocada(trocasDoSV(mesa.sv.id), MES) : null;
@@ -4117,7 +4198,7 @@ function renderDetalhe(){
     const sub = 'pilar '+(i+1)+(i>=3?' · coringa':'');
     if(compacta(pl)) return `<div class="card"><div class="n">${esc(pl.nome)}<small>${sub}</small></div><div class="big">100,0%</div><i class="bar"><b class="t3" style="width:95%"></b></i><div class="txt">Validada em outubro: entra com 100% e vale ${M.faixaPontos(R.missaoValidadaPct,100)} pontos. Sem meta e real neste mês.</div></div>`;
     if(missaoSemDados(pl)) return `<div class="card"><div class="n">${esc(pl.nome)}<small>${sub}</small></div><div class="big">-</div><i class="bar"><b class="t0" style="width:0%"></b></i><div class="txt"><b>Sem dados de Missões Guiadas.</b> ${motivoMissao()}</div></div>`;
-    const a = mesa ? doSV(mesa.sv.pilares.find(x=>x.nome===pl.nome)) : agg(p=>p.pilares.find(x=>x.nome===pl.nome)), tt = tier(a.tf);
+    const a = mesa ? doSV(mesa.sv.pilares.find(x=>x.nome===pl.nome)) : agg(p=>p.pilares.find(x=>x.nome===pl.nome), pl), tt = tier(a.tf);
     const w = a.pct===null?0:Math.min(100,a.pct/105*100).toFixed(0);
     return `<div class="card"><div class="n">${esc(pl.nome.replace('Volume ',''))}<small>${sub}</small></div><div class="big">${a.pct===null?'-':M.fmtPct(a.pct)}</div><i class="bar"><b class="t${tt}" style="width:${w}%"></b></i>
       <div class="mg${semMetaDia(pl)?' m3':''}"><div><small>Meta</small><b>${numF(a.m)}</b></div><div><small>Real</small><b>${numF(a.r)}</b></div><div><small>Online</small><b>${numF(a.o)}</b></div>${semMetaDia(pl)?'':`<div><small>Meta dia</small><b>${dia(fonteDe(pl.nome))}</b></div>`}</div></div>`;
@@ -4563,6 +4644,7 @@ const SEC = [
       [api?'Rotas na API (sem as eventuais)':'Rotas no modelo de metas',DADOS.meta.totalRotasModelo],
       ['Supervisões com rotas no painel',new Set(DADOS.rotas.map(r=>r.sv)).size],
       ['Rotas com canal definido (Mista '+RTS.filter(p=>p.canal==='Mista').length+' · Segmentada '+RTS.filter(p=>p.canal==='Segmentada').length+')',RTS.length],
+      ...(SO_SV.length ? [['Rotas virtuais, sem vendedor: somam na supervisão e na gerência e não têm linha no acompanhamento',SO_SV.map(esc).join(', ')]] : []),
       ['Rotas sem canal na base de segmentação (ficam fora do ranking)',sc.length],
       ['Rotas em dois segmentos (vale o de maior volume realizado)',du.length],
       [api?'Rota com segmento que não está na API':'Rota com segmento e sem meta no modelo',DADOS.segSemInfos.map(r=>'Rota '+esc(r)).join(', ')||'0']])}
@@ -4710,7 +4792,7 @@ function segBlocoHtml(sv, pend){
       return `<tr data-rota="${esc(l.rota)}" class="${valEdic(l)!==l.atual?'mud':''}"><td>${esc(l.rota)}</td><td>${esc(l.gc)}</td>
       <td>${esc(l.canal||'Sem canal')}</td><td>${l.sub?segTag(l.sub, !l.canal):'–'}</td><td>${origemSeg(l)}</td>
       <td><select data-rota="${esc(l.rota)}" aria-label="Canal e segmento da rota ${esc(l.rota)}">${opcoesSeg(valEdic(l))}</select></td>
-      <td>${et==='sem-canal' ? '<span class="sg sc">Sem canal</span>' : et==='difere-sv' ? `<span class="sg" title="A rota está na ${esc(novo)} e o SV na ${esc(cm.canal)}: só informativo, não bloqueia">Difere do SV</span>` : '–'}</td>
+      <td>${et==='sem-canal' ? '<span class="sg sc">Sem canal</span>' : et==='difere-sv' ? `<span class="sg" title="A rota está na ${esc(novo)} e o SV na ${esc(cm.canal)}: só informativo, não bloqueia">Difere do SV</span>` : '–'}${SO_SV.includes(l.rota) ? ' <span class="sg sc" title="Rota virtual: soma no SV e na gerência e não aparece no acompanhamento. Deixar sem canal tira o volume dela do SV">Só na supervisão</span>' : ''}</td>
       <td><button class="adm-btn" type="button" data-restaurar="${esc(l.rota)}"${valEdic(l)===l.padrao?' disabled':''} title="Base: ${esc(rotuloSeg(l.padrao))}">Restaurar padrão</button></td></tr>`; }).join('')}
     </tbody></table></div>`;
 }

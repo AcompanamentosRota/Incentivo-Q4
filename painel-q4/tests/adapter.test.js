@@ -3813,3 +3813,90 @@ test('etapa 34: o mínimo da Band é um item como os de SV e RT (Administração
     assert.match(txt, /BAND:n\('adm-gband'\)/, arq);
   }
 });
+
+// ── rotas só na supervisão (22/12/2026): rota virtual, sem vendedor, soma no SV e na gerência e não tem linha ──
+// F13 Segmentada Mini numa mesa de maioria Mista (Sv. Fx.1), como no caso real: canal da rota diferente do canal do SV
+const SO_BASE = { ...SEG_BASE, rotas: SEG_BASE.rotas.concat([{ gc: 'Fx', sv: 'Sv. Fx.1', rota: 'F13', canal: 'Segmentada', sub: 'Mini', v: {} }]) };
+const SO_GER = [{ ...SEG_GER[0], rotas: SEG_GER[0].rotas.concat([{ ...rotaFx('F13', 'SV.FX.1', 90, 95), produtos: { ...prods(90, 95), retornaveis: b(100, 50, 7, 1) } }]) }];
+const soDados = (lista) => A.marcarSoNaSupervisao(aplicarCanalSV(dadosDaApi(SEG_INDEX, SO_GER, SO_BASE, CONFIG), null), lista);
+
+test('só na supervisão: a rota sai do Consultor e o resultado de todo SV e das demais rotas fica idêntico', () => {
+  const calc = (d) => M.calcular(montarEntrada(d, CONFIG).entrada);
+  const antes = calc(soDados([])), d = soDados(['F13']), depois = calc(d);
+  assert.ok(antes.pessoas.some((p) => p.id === 'F13'));
+  assert.equal(depois.pessoas.some((p) => p.id === 'F13'), false);
+  assert.deepEqual(depois.pessoas, antes.pessoas.filter((p) => p.id !== 'F13'));
+  assert.equal(depois.pessoas.find((p) => p.id === 'Sv. Fx.1#Mista').refri.meta, 3000); // as 3 rotas, com a F13
+  const { entrada } = montarEntrada(d, CONFIG);
+  assert.equal(entrada.medidas.some((m) => m.id === 'F13'), false); // nem medida órfã no motor
+  assert.deepEqual(M.conferir(depois, entrada), []);
+  // Estratégicos: a gerência e a conciliação não mudam
+  assert.deepEqual(montarEstrat(d, ['Sabores Tt'], CONFIG), montarEstrat(soDados([]), ['Sabores Tt'], CONFIG));
+});
+
+test('só na supervisão: vale também nos meses fechados; rota da lista fora do cadastro com canal vira aviso', () => {
+  const d = Object.assign(soDados([]), { fechados: [{ mes: 10, rotas: [{ rota: 'F13' }, { rota: 'F11' }] }] });
+  const m = A.marcarSoNaSupervisao(d, ['F13', 'ZZ9']);
+  assert.deepEqual(m.fechados[0].rotas.map((r) => !!r.soNaSupervisao), [true, false]);
+  assert.match(m.meta.aviso, /ZZ9/);
+  assert.doesNotMatch(m.meta.aviso, /F13/);
+  assert.equal(d.fechados[0].rotas[0].soNaSupervisao, undefined); // não altera a entrada
+  assert.equal(A.marcarSoNaSupervisao(d, []), d);
+});
+
+test('só na supervisão: o total do recorte na aba Detalhe continua com o volume da rota', () => {
+  const d = soDados(['F13']);
+  const ids = (f) => A.ocultasDoRecorte(d.rotas, { sv: 'Todas', gc: 'Todas', canal: 'Segmentada', busca: '', mesa: false, ...f }).map((r) => r.rota);
+  assert.deepEqual(ids({}), ['F13']);
+  assert.deepEqual(ids({ gc: 'Fx' }), ['F13']);
+  assert.deepEqual(ids({ gc: 'Outra' }), []);
+  assert.deepEqual(ids({ canal: 'Mista' }), []);
+  assert.deepEqual(ids({ busca: 'f1' }), []);                                          // busca: só o que foi buscado
+  assert.deepEqual(ids({ canal: 'Mista', sv: 'Sv. Fx.1', mesa: true, busca: 'f1' }), ['F13']); // mesa: a soma do SV
+  // a medida somada é a mesma que o motor calcularia para a rota
+  const r = d.rotas.find((x) => x.rota === 'F13');
+  const p = M.calcular(montarEntrada(soDados([]), CONFIG).entrada).pessoas.find((x) => x.id === 'F13');
+  const comp = A.componentesRefri(d, CONFIG);
+  const sab = p.pilares.find((x) => x.nome === 'Volume Sabores');
+  assert.deepEqual(A.medidaDaRota(r, { nome: 'Volume Sabores', tipo: 'volume' }, comp, null, CONFIG), { meta: sab.meta, real: sab.real, online: sab.online });
+  assert.deepEqual(A.medidaDaRota(r, { nome: 'Refrigerantes' }, comp, null, CONFIG), { meta: p.refri.meta, real: p.refri.real, online: p.refri.online });
+  assert.equal(A.medidaDaRota({ rota: 'X', v: {} }, { nome: 'Volume Sabores', tipo: 'volume' }, comp, null, CONFIG), null);
+});
+
+test('rotasSoNaSupervisao no ajustes.json: validação, ida e volta por item, e a Administração não a apaga', () => {
+  const av = [];
+  const aj = normalizarAjustes({ rotasSoNaSupervisao: ['F13', 'F13', 7, ''] }, av);
+  assert.deepEqual(aj.rotasSoNaSupervisao, ['F13']);
+  assert.equal(av.length, 2);
+  assert.deepEqual(A.objetoDosItens(A.itensDosAjustes(aj)).rotasSoNaSupervisao, ['F13']);
+  const av2 = [];
+  assert.equal(normalizarAjustes({ rotasSoNaSupervisao: 'F13' }, av2), null);
+  assert.match(av2.join(), /precisa ser uma lista/);
+  const gerado = { versao: 1, regras: {}, canais: {} };
+  assert.deepEqual(A.ajustesParaPublicar({ versao: 1, rotasSoNaSupervisao: ['F13'] }, gerado, true).rotasSoNaSupervisao, ['F13']);
+  // ajuste salvo no navegador não derruba o que está publicado
+  const m = A.mesclarAjustes(aj, { 'regras:bonusConfronto': 4 }, undefined, []);
+  assert.deepEqual(m.ajustes.rotasSoNaSupervisao, ['F13']);
+});
+
+test('só na supervisão: na consulta do fechamento a rota some da visão Consultor e a Supervisão fica igual', async () => {
+  const roda = (aj) => comApi(API_FECH, async () => {
+    const cfg = cfgNov();
+    return A.consultaFechamento(await carregarDados(BASE_V, cfg, aj), 10, cfg, CONF_OUT);
+  });
+  const antes = await roda(null), alvo = antes.consultor[0].codigo;
+  const depois = await roda(normalizarAjustes({ rotasSoNaSupervisao: [alvo] }));
+  assert.equal(depois.consultor.some((l) => l.codigo === alvo), false);
+  assert.equal(depois.consultor.length, antes.consultor.length - 1);
+  assert.deepEqual(depois.supervisao, antes.supervisao);
+  assert.deepEqual(depois.estrat, antes.estrat);
+});
+
+test('só na supervisão: nenhuma rota do caso real está escrita no código nem na tela', () => {
+  const fs = require('fs'), path = require('path');
+  const aj = JSON.parse(fs.readFileSync(path.join(__dirname, '../../frontend/ajustes.json'), 'utf8'));
+  for (const arq of ['app.tpl.html', 'motor.js']) {
+    const txt = fs.readFileSync(path.join(__dirname, '../src', arq), 'utf8');
+    for (const rota of aj.rotasSoNaSupervisao || []) assert.ok(!new RegExp(`\\b${rota}\\b`).test(txt), `${arq} cita ${rota}`);
+  }
+});

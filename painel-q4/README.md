@@ -135,6 +135,21 @@ dono** entre as duas supervisões:
 - **Nada fixo:** a troca é declarada em configuração, nunca no código ou na tela; vale para qualquer par de SVs e
   qualquer mês do trimestre. Um teste varre o template atrás de supervisão, gerência ou pessoa do caso real.
 
+## Rotas só na supervisão (22/12/2026)
+
+Rota **virtual**, sem vendedor alocado, que só o supervisor atende: declarada em `frontend/ajustes.json`, por PR.
+
+```json
+"rotasSoNaSupervisao": ["T35"]
+```
+
+- **Continua somando** no SV (mês corrente e fechados), na gerência e na Band, sem mudar nenhum número deles.
+- **Não aparece** nas abas Rota, Ranking e Detalhe nem na aba Consultores do fechamento exportado: ela não vira pessoa no
+  motor (`montarEntrada`), então não ocupa posição. No Detalhe, o total da mesa ou da gerência continua com o volume
+  dela, com a etiqueta "total inclui 1 rota virtual". Regras > Dados e alertas diz quais são.
+- **O canal da rota não muda.** Não a passe para "Sem canal – Virtual" na Administração: rota sem canal ainda fica fora
+  da soma do SV. A Administração marca a rota com "Só na supervisão" e não edita nem apaga a lista ao publicar.
+
 ## Administração (aba Regras)
 Protegida por senha (fale com o Back Office). Permite ajustar, sem mexer no código: faixas de pontos, gatilho de
 Refrigerantes, mínimos de pontos, bônus do confronto, posições premiadas, pilares coringa do mês, o **canal das rotas**

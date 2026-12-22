@@ -120,7 +120,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 | `painel-campari/docs/regras.md` | **fonte de verdade das regras do Campari Club** | pessoas (PR) |
 | `painel-campari/tests/` | testes do motor e do adaptador do Campari Club | pessoas (PR) |
 | `frontend/campari-club.html` | painel Campari Club pronto | **gerado** por `painel-campari/scripts/build.py` |
-| `frontend/ajustes.json` | ajustes do admin (pilares, missões do mês, canais, confrontos, agrupadores, flash de vendas fechado, **`trocasSV`**: trocas de apuração entre supervisões) e a chave `campari` do Campari Club (troca de SV) | só por **PR**: do botão da Administração do Q4; `trocasSV` e a chave `campari`, editadas à mão no PR |
+| `frontend/ajustes.json` | ajustes do admin (pilares, missões do mês, canais, confrontos, agrupadores, flash de vendas fechado, **`trocasSV`**: trocas de apuração entre supervisões, **`rotasSoNaSupervisao`**: rotas virtuais sem linha própria) e a chave `campari` do Campari Club (troca de SV) | só por **PR**: do botão da Administração do Q4; `trocasSV` e a chave `campari`, editadas à mão no PR (`rotasSoNaSupervisao` também) |
 | `.github/workflows/` | `atualizar-dados.yml`, `deploy-pages.yml`, `testes.yml` | pessoas (PR) |
 
 Hoje a API tem 16 gerências e 247 rotas; 201 delas têm canal na base embutida e entram nas abas do
@@ -134,7 +134,7 @@ Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 256 testes (63 do motor, 193 do adaptador); precisa de Node 18+
+# testes do painel — 262 testes (63 do motor, 199 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
@@ -205,7 +205,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.0, 08/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.1, 22/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -287,6 +287,12 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 - **Canal × segmento (28/10; Mini e Mod confirmados em 30/10; no documento de regras v3.6, seção 1):** o motor só vê o canal (Mista, Segmentada ou sem
   canal). O segmento é etiqueta: Segmentada → Mini ou Mod; sem canal → Neutraliza, Eventual, Coke Net ou Virtual; Mista
   não tem. Mini e Mod são o mesmo canal (pilares, ranking, premiação e confronto). Rota sem ajuste fica como na base.
+- **Rota virtual só na supervisão (22/12/2026; documento de regras v5.1, seção 1):** rota com canal e
+  sem vendedor, atendida só pelo supervisor, listada em `ajustes.json` → **`rotasSoNaSupervisao`** (hoje, T35; só por PR,
+  sem formulário, preservada ao publicar). Continua em `dados.rotas` com `soNaSupervisao: true` e **soma no SV, na
+  gerência e na Band**; `montarEntrada` não a põe em `pessoas` nem em `medidas`, então ela não tem linha, posição nem
+  status. Quem soma linhas de rota na tela (aba Detalhe) tem de juntar `ocultasDoRecorte`. **Não** use `canal: null`
+  para isso: rota sem canal sai também da soma do SV.
 - **Canal do SV (29/10, ⚠️ pendência 7 do documento de regras):** cada SV aparece em **um canal só**: o do admin (`ajustes.json` → `canaisSV`) ou, sem
   ajuste, o da maioria das rotas da mesa; empate fica fora do ranking, com aviso, até o admin escolher. O SV soma
   **todas** as rotas da mesa que têm canal, dos dois canais, medidas nos pilares do canal dele (`aplicarCanalSV` no
@@ -852,7 +858,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 256 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 262 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
