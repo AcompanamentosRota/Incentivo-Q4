@@ -1,7 +1,12 @@
-# Campari Club 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v1.18 (16/11/2026)
+# Campari Club 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v1.19 (22/12/2026)
 
 Fonte de verdade do painel Campari Club (`painel-campari/docs/regras.md`). Itens marcados com ⚠️ são
 interpretações a confirmar (seção 10): use-os como estão descritos e sinalize no painel; não decida.
+
+**v1.19 (22/12/2026):** **rota virtual fora da lista do Consultor** (seção 1). A rota sem vendedor, atendida só pelo
+supervisor, que a API publica como `normal`, passa a ser tratada como `virtual`: sai da lista e continua somando na
+mesa, na gerência e no Total Band. A lista é a mesma do Desafio Q4 (`ajustes.json` → `rotasSoNaSupervisao`; hoje, T35).
+Nenhum número muda.
 
 **v1.18 (17/11/2026):** **só a tela da troca de SV muda** (seção 3.1, item Tela). Em vez do `*` na coluna Out, as duas SV da troca ganham uma **tag neutra ao lado do nome** ("troca out"), no estilo da tag "troca out" do Q4, em cor neutra (cinza/azulado, sem competir com o azul do "Bateu!" nem com o âmbar de "Bateu, fora do ranking"). A coluna Out mostra o valor trocado **sem marcador**. A nota abaixo da tabela continua, sem o `*` na frente. O cálculo, o ajuste no `ajustes.json` e as pendências não mudam. Pedido da Karen em 17/11/2026.
 
@@ -105,7 +110,8 @@ Conflito resolvido: o slide 2 mostra "Dez 130%" com um carimbo por cima. Vale a 
   ("contabilizado do supervisor para cima"). **A aba Consultor lista só as rotas `tipo: "normal"` da API
   (decisão de 09/11/2026):** as rotas `neutraliza` e `virtual` ficam fora da lista, mas continuam somando no SV, que é
   o que a linha "Total da mesa" mostra — por isso o total pode ser maior que a soma das linhas visíveis, e a tela
-  conta quantas rotas ficaram fora.
+  conta quantas rotas ficaram fora. **Desde 22/12/2026** a rota listada em `ajustes.json` → `rotasSoNaSupervisao`
+  (sem vendedor, só o supervisor atende) conta como `virtual`, mesmo que a API a publique como `normal`.
 - **Diretoria e GP:** total de todas as gerências, numa linha "Total Band". Sem página própria.
 - **Telas (mockup de 08/11/2026):** Ranking GC · Supervisão (uma tela só, aberta em Mista, com botões
   "Mista | Segmentada" e filtro de gerência) · Consultor · Detalhe do mês · Regras.

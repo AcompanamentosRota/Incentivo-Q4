@@ -1243,6 +1243,23 @@ function ajustesDeCanal(aj) {
   return { canais, canaisSV, avisos };
 }
 
+/**
+ * `rotasSoNaSupervisao` de um ajustes.json já lido -> { rotas, avisos } (22/12/2026; regras v1.19, seção 1). É a mesma
+ * lista do Desafio Q4: rota VIRTUAL, sem vendedor, que só o supervisor atende e que a API publica como `normal`.
+ * O painel a trata como `virtual`: fora da lista do Consultor, contada em `ocultas`, somando na mesa e na gerência.
+ */
+function rotasSoNaSupervisaoDoAjuste(aj) {
+  const rotas = [], avisos = [];
+  const lista = ehObjeto(aj) ? aj.rotasSoNaSupervisao : undefined;
+  if (lista === undefined || lista === null) return { rotas, avisos };
+  if (!Array.isArray(lista)) { avisos.push('rotasSoNaSupervisao: precisa ser uma lista de rotas: ignorado'); return { rotas, avisos }; }
+  lista.forEach((x, i) => {
+    if (!textoOk(x, 20)) avisos.push(`rotasSoNaSupervisao: item ${i + 1} (${JSON.stringify(x)}) não é um código de rota: ignorado`);
+    else if (!rotas.includes(x.trim())) rotas.push(x.trim());
+  });
+  return { rotas, avisos };
+}
+
 /** Data AAAA-MM-DD válida (o dia existe no calendário) -> "DD/MM/AAAA"; senão null. */
 function dataDoAjuste(s) {
   const m = typeof s === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(s) : null;
@@ -1301,7 +1318,7 @@ function trocasDoAjuste(aj, cfg) {
  */
 async function lerAjustes(fetchFn, cfg) {
   cfg = cfg || CONFIG;
-  const vazio = (situacao, aviso) => ({ situacao, canais: {}, canaisSV: {}, trocas: [], avisos: aviso ? [aviso] : [] });
+  const vazio = (situacao, aviso) => ({ situacao, canais: {}, canaisSV: {}, trocas: [], soNaSupervisao: [], avisos: aviso ? [aviso] : [] });
   let r;
   try { r = await fetchFn(cfg.ajustes, { cache: 'no-cache' }); } catch (e) {
     return vazio('sem-acesso', `ajustes.json não pôde ser lido (${e.message}): canais só da base embutida`);
@@ -1311,9 +1328,9 @@ async function lerAjustes(fetchFn, cfg) {
   let aj;
   try { aj = await r.json(); } catch (e) { return vazio('erro', `ajustes.json ilegível (${e.message}): nenhum ajuste publicado vale`); }
   if (!ehObjeto(aj)) return vazio('erro', 'ajustes.json ilegível (o conteúdo não é um objeto JSON): nenhum ajuste publicado vale');
-  const canal = ajustesDeCanal(aj), troca = trocasDoAjuste(aj, cfg);
+  const canal = ajustesDeCanal(aj), troca = trocasDoAjuste(aj, cfg), so = rotasSoNaSupervisaoDoAjuste(aj);
   return { situacao: 'ok', canais: canal.canais, canaisSV: canal.canaisSV, trocas: troca.trocas,
-           avisos: canal.avisos.concat(troca.avisos) };
+           soNaSupervisao: so.rotas, avisos: canal.avisos.concat(troca.avisos, so.avisos) };
 }
 
 /**
@@ -1563,7 +1580,7 @@ function tabelaDaLinha(vol, cob, extra, motor) {
  *                 posição oficial nem status (não disputam ranking)
  *   rotas:        consultores, só com os próprios números por mês (sem ranking, sem gatilho e sem status);
  *                 `tipo` é o da API ('normal', 'neutraliza', 'virtual'...) ou null quando a rota só existe num
- *                 mês fechado, que não publica o tipo — a aba Consultor filtra por ele (rotasDaMesa)
+ *                 mês fechado, que não publica o tipo; rota em `rotasSoNaSupervisao` sai como 'virtual' — a aba Consultor filtra por ele (rotasDaMesa)
  *   totalBand:    linha da empresa (resumo.json -> empresa), com meta dia de volume da API e meta dia de
  *                 cobertura do motor; sem posição oficial e sem status (Diretoria e GP não têm apuração própria)
  *   canaisSV:     canal de cada SV (pelo código do painel, "Sv. An.1"), com origem e votos
@@ -1574,7 +1591,7 @@ function montarDados(entrada, cfg, motor) {
   cfg = cfg || CONFIG; motor = motor || MotorCampariAqui();
   const { index, gerencias } = entrada;
   const base = entrada.base || BaseCanaisAqui();
-  const ajustes = Object.assign({ canais: {}, canaisSV: {}, trocas: [], avisos: [] }, entrada.ajustes || {});
+  const ajustes = Object.assign({ canais: {}, canaisSV: {}, trocas: [], soNaSupervisao: [], avisos: [] }, entrada.ajustes || {});
   const produtos = localizarProdutos(index, cfg);
   const comum = { mesReferencia: index.mes_referencia || null, calendario: index.calendario || null,
                   atualizadoEm: index.atualizado_em || null, simulado: index.simulado === true, produtos };
@@ -1812,10 +1829,13 @@ function montarDados(entrada, cfg, motor) {
   const empates = fora.filter((l) => l.origemCanal === 'empate').map((l) => l.codigo);
   if (empates.length) avisos.push(`mesa com o mesmo número de rotas Mista e Segmentada (${empates.join(', ')}): escolha o canal do SV na Administração; até lá o SV fica fora do ranking`);
   // consultor: só os próprios números, sem ranking, sem gatilho e sem status (regras, seção 1). `soma` fica null
-  // na tabela porque a rota não tem pontuação de ranking.
+  // na tabela porque a rota não tem pontuação de ranking. Rota da lista `rotasSoNaSupervisao` é virtual, qualquer que
+  // seja o tipo da API: só o `tipo` da linha muda, e os números e as somas (que vêm da API) ficam iguais.
+  const virtuais = ajustes.soNaSupervisao, semCadastro = virtuais.filter((r) => !info.rota[r]);
+  if (semCadastro.length) avisos.push(`rotasSoNaSupervisao: ${semCadastro.join(', ')} não existe na API: sem efeito`);
   const rotas = Object.keys(info.rota).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })).map((r) => {
     const a = apurar('rota', r), c = canalRota[r], cobertura = apurarCobertura('rota', r);
-    const l = { codigo: r, gc: info.rota[r].gc, sv: info.rota[r].sv, tipo: info.rota[r].tipo || null,
+    const l = { codigo: r, gc: info.rota[r].gc, sv: info.rota[r].sv, tipo: virtuais.includes(r) ? 'virtual' : info.rota[r].tipo || null,
                 canal: (c && c.canal) || null, sub: (c && c.sub) || null, meses: a.meses, cobertura };
     l.tabela = tabelaDaLinha({ meses: a.meses, soma: null, incompleta: a.incompleta, mesesSemPct: a.mesesSemPct }, cobertura, null, motor);
     return l;
@@ -2242,7 +2262,7 @@ function alertasDaTela(dados, cfg, motor) {
 if (typeof module === 'object' && module.exports) {
   module.exports = { CONFIG, localizarProdutos, carregarDados, fontesDosMeses, fontesDaCobertura, coberturaDoFechado,
                      lerFechado, gruposDoRankingGC, tabelaDaLinha, montarDados, carregarRanking, lerAjustes,
-                     ajustesDeCanal, trocasDoAjuste, mapaCanal,
+                     ajustesDeCanal, rotasSoNaSupervisaoDoAjuste, trocasDoAjuste, mapaCanal,
                      canaisDosSVs, validarCanalRota, svNome,
                      // Etapa 4 (tela): formatação e recortes, todos puros
                      TRACO, TIPOS_CONSULTOR, fmtVolume, fmtCobertura, fmtPct, fmtDataHora, rotuloDiaUtil,
