@@ -281,7 +281,7 @@ painel-campari/
 # monta o HTML único (comite frontend/campari-club.html junto com a fonte)
 python painel-campari/scripts/build.py
 
-# testes do painel — 285 testes (85 do motor, 200 do adaptador); precisa de Node 18+
+# testes do painel — 288 testes (85 do motor, 203 do adaptador); precisa de Node 18+
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
 # site local, como no Pages: http://localhost:8000/campari-club.html
@@ -905,6 +905,13 @@ perguntada ao motor pelo valor que entra na soma; numa troca de outubro, com nov
   nenhuma troca aplicada, nenhuma nota e nenhum `*`.
 - **Console** sem erro em 1920×940, 1366×768 e 1366×600; **nenhuma rolagem interna** em nenhuma aba e página (a nota
   divide a faixa dos botões de página, sem roubar altura da tabela).
+
+## Rota virtual fora da lista do Consultor (22/12/2026, regras v1.19, seção 1)
+
+`frontend/ajustes.json` → `rotasSoNaSupervisao` (a mesma lista do Desafio Q4) traz as rotas sem vendedor, que só o
+supervisor atende. O adaptador lê a lista (`rotasSoNaSupervisaoDoAjuste`) e `montarDados` dá a elas o tipo `virtual`:
+saem da aba Consultor e entram na contagem de "fora da lista", como as outras virtuais. Totais, rankings e motor não
+mudam. O rodapé segue com a versão do motor, que não foi tocado.
 
 ## Etapa 4S — a marca da troca de SV vira uma tag ao lado do nome (regras v1.18, seção 3.1, item Tela)
 

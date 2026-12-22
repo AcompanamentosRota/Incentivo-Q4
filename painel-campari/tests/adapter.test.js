@@ -2723,3 +2723,33 @@ test('4Q ajustes.json publicado: um único objeto, com a troca de outubro e sem 
   assert.deepEqual(Object.keys(aj.campari), ['trocasSupervisao']);
   assert.deepEqual(Object.keys(aj.campari.trocasSupervisao[0]).sort(), ['autorizado_em', 'mes', 'sv_a', 'sv_b']);
 });
+
+// ── rota virtual só na supervisão (22/12/2026, regras v1.19): a lista do Q4 vale também aqui ──
+test('rotasSoNaSupervisao: a rota sai da lista do Consultor como virtual e nenhum outro número muda', () => {
+  const antes = montar3(), depois = montar3({ ajustes: { soNaSupervisao: ['X12'] } });
+  assert.equal(achar(antes.rotas, 'X12').tipo, 'normal');
+  for (const filtro of [{}, { gc: 'XA' }, { sv: 'SV.XA.1' }]) {
+    const a = A.rotasDoConsultor(antes, filtro), b = A.rotasDoConsultor(depois, filtro);
+    assert.deepEqual(b.rotas.map((r) => r.codigo), a.rotas.map((r) => r.codigo).filter((c) => c !== 'X12'));
+    assert.equal(b.ocultas.virtual, (a.ocultas.virtual || 0) + 1);
+    assert.deepEqual(b.total, a.total);
+  }
+  // só o tipo da X12 muda: rankings, gerências, Total Band e os números da própria rota ficam idênticos
+  achar(depois.rotas, 'X12').tipo = 'normal';
+  assert.deepEqual(depois, antes);
+});
+
+test('rotasSoNaSupervisao: item inválido e rota que não existe na API viram aviso, nunca silêncio', () => {
+  const r = A.rotasSoNaSupervisaoDoAjuste({ rotasSoNaSupervisao: ['X12', 'X12', 7] });
+  assert.deepEqual(r.rotas, ['X12']);
+  assert.equal(r.avisos.length, 1);
+  assert.match(A.rotasSoNaSupervisaoDoAjuste({ rotasSoNaSupervisao: 'X12' }).avisos.join(), /precisa ser uma lista/);
+  assert.deepEqual(A.rotasSoNaSupervisaoDoAjuste({}), { rotas: [], avisos: [] });
+  assert.ok(montar3({ ajustes: { soNaSupervisao: ['ZZ9'] } }).avisos.some((t) => /ZZ9 não existe na API/.test(t)));
+});
+
+test('rotasSoNaSupervisao: lerAjustes lê a lista do ajustes.json publicado', async () => {
+  const a = await A.lerAjustes(async () => resposta(200, { rotasSoNaSupervisao: ['X12'] }));
+  assert.deepEqual([a.soNaSupervisao, a.avisos], [['X12'], []]);
+  assert.deepEqual((await A.lerAjustes(async () => resposta(404, null))).soNaSupervisao, []);
+});

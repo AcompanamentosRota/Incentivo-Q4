@@ -31,7 +31,7 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
 - O painel **Campari Club** (`frontend/campari-club.html`, fontes em `painel-campari/`) acompanha o incentivo de
   out–dez/2026: dois pilares (gatilho de cobertura de Skyy e mínimo de volume de Aperitivo) e ranking por volume de
   aperitivo (agrupadores extras `Aperitivo` e `Skyy` da API). É independente do Desafio Q4 (nada importado de lá).
-  Regras v1.18 (17/11/2026). **Etapa 4: a tela**, nas
+  Regras v1.19 (22/12/2026). **Etapa 4: a tela**, nas
   cinco abas do mockup aprovado em 08/11/2026 (Ranking GC · Supervisão · Consultor · Detalhe do mês · Regras), em
   cima da Etapa 3 (gatilho de cobertura de Skyy, posição oficial, status "Bateu!" e meta dia de cobertura) e da
   Etapa 2 (% do mês de volume, trava 130% out/nov, soma, ordem e posição). A **Etapa 4B** (regras v1.6, seções 5 e 7)
@@ -137,7 +137,7 @@ Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no
 # testes do painel — 262 testes (63 do motor, 199 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
-# testes do painel Campari Club — 285 testes (85 do motor, 200 do adaptador)
+# testes do painel Campari Club — 288 testes (85 do motor, 203 do adaptador)
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
 # testes do back-end — 303 testes, sem rede (Datasphere falso e simulado)
@@ -415,7 +415,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   atrás do %, com o tier vindo de `motor.faixaPontos` (o `% Refri` continua sem quadradinho). A linha TOTAL deixou de
   ter paleta própria e usa a `.trow.gtot` compartilhada. Nenhum número da tabela mudou.
 
-### Campari Club (fonte de verdade: `painel-campari/docs/regras.md`, v1.18 de 17/11/2026)
+### Campari Club (fonte de verdade: `painel-campari/docs/regras.md`, v1.19 de 22/12/2026)
 
 - **Motor único, como no Q4:** % do mês, trava, soma, ordem, posição, gatilho, mínimo de volume, posição oficial,
   status e meta dia de cobertura só em `painel-campari/src/motor.js`. O adaptador lê a API e entrega; a tela só lê o resultado.
@@ -501,7 +501,8 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 - **Consultor (rota)** aparece sem ranking, sem gatilho e sem status, e a aba lista **só as rotas `tipo: "normal"`**
   (decisão da Karen, 09/11/2026): `neutraliza` e `virtual` ficam fora da lista mas continuam somando no SV, então a
   linha "Total da mesa" pode ser maior que a soma das linhas visíveis — a tela conta quantas ficaram fora
-  (`rotasDaMesa` + `textoDasOcultas`). **Total Band** (`resumo.json` → `empresa`) tem os
+  (`rotasDaMesa` + `textoDasOcultas`). Rota em `ajustes.json` → `rotasSoNaSupervisao` (a lista do Q4; hoje, T35) sai
+  como `virtual` mesmo que a API a publique `normal` (22/12/2026, regras v1.19). **Total Band** (`resumo.json` → `empresa`) tem os
   números e o acumulado de cobertura, mas não tem posição oficial nem status (a empresa não tem apuração própria).
   Na tela a linha mostra só **"Total Band"** (o "· Diretoria e GP" saiu na etapa 4F) e, desde a **etapa 4L**
   (regras v1.12, seção 7; pedido da Karen de 10/11/2026), a célula **"% Acum." do Aperitivo** mostra a **soma dos %
@@ -859,7 +860,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
 3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 262 passando; e
-   `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 285 passando.
+   `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 288 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
 6. O diff **não** contém `api/v1/` nem `frontend/ajustes.json` (exceção: PR que muda de propósito a chave `campari`,
