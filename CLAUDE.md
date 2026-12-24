@@ -17,7 +17,9 @@ publicada como JSONs estáticos no GitHub Pages, mais o **painel Desafio Q4**, q
   pela Karen em 17/11/2026), e não mais do `AM_FAT_BND_GM_PROGRESSO_TAREFA`: a **primeira compra do produto pelo
   cliente no mês marca a missão**, e com isso o pilar **ganha Online (hoje)**. O resultado é o mesmo da fonte
   anterior (conferência da IM em 17/11/2026 e medição do gerador em 18/11/2026: **zero divergências** em 201 rotas).
-  Toda a lógica fica em `backend/gerador/missoes.py`; a consulta, em `fontes.carregar_cobertura_missoes`.
+  Toda a lógica fica em `backend/gerador/missoes.py`; a consulta, em `fontes.carregar_cobertura_missoes`, em lotes de
+  20 produtos desde 24/12/2026 (o Datasphere recusa consulta acima de 1.000.000 de registros; falha vira aviso no
+  `index.json` e fica o `missoes.json` anterior).
   A **base de elegíveis é montada à mão todo mês** e mora em `backend/dados/missoes/AAAAMM.csv` (CSV `;`, UTF-8,
   colunas `missao;cod_produto;cod_cliente` e, desde dezembro/2026, a quarta coluna **opcional** `medida`), dentro
   do repositório e **fora** de `frontend/` e de `api/v1/`, porque
@@ -140,7 +142,7 @@ node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 # testes do painel Campari Club — 288 testes (85 do motor, 203 do adaptador)
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
-# testes do back-end — 303 testes, sem rede (Datasphere falso e simulado)
+# testes do back-end — 306 testes, sem rede (Datasphere falso e simulado)
 cd backend && python -m unittest discover -s tests -t .
 
 # Real do Total Band da API x Real do SAC (só leitura; relatório em saida/descoberta/)
@@ -862,7 +864,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
    mudança esperada.
 3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 263 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 288 passando.
-4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
+4. `cd backend && python -m unittest discover -s tests -t .` — 306 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
 6. O diff **não** contém `api/v1/` nem `frontend/ajustes.json` (exceção: PR que muda de propósito a chave `campari`,
    e só ela mais o `atualizado_em`).

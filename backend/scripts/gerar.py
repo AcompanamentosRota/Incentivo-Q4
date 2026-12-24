@@ -351,6 +351,9 @@ def main() -> int:
             doc_missoes, avisos_missoes = _missoes(cons, dados, ajustes, args.rota, log, args.base_missoes)
         except Exception as erro:  # noqa: BLE001
             log.warning("Aviso: Missões Guiadas não consultadas (%s); fica o missoes.json anterior.", erro)
+            # sem o texto do erro, que traz a URL da consulta: o index.json é público
+            avisos_missoes = ["Missões Guiadas não atualizadas nesta rodada: a consulta falhou e ficou o missoes.json "
+                              "anterior (o motivo está no log)"]
 
     arquivos = api.montar(dados)
     if avisos_missoes:   # avisos das Missões Guiadas (base, cruzamento e rede de segurança) entram no registro

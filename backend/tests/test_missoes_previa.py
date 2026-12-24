@@ -205,6 +205,19 @@ class TestRodadaCompleta(Rodada):
         self.assertEqual((publicado["anomes"], publicado["missoes"]), ("202611", []))
         self.assertIn("não publicada", publicado["base"]["erro"])
 
+    def test_falha_da_consulta_mantem_o_arquivo_e_avisa_no_index_sem_a_url(self):
+        """22 a 24/12/2026: a consulta falhou por dois dias e só o log dizia; o index.json agora avisa."""
+        self.publicar_base("202611")
+        self.assertEqual(self.rodar("2026-11-20"), 0)
+        antes = (self.destino / "v1/missoes.json").read_bytes()
+        with mock.patch.object(fontes, "carregar_cobertura_missoes",
+                               side_effect=RuntimeError("HTTP 400 ao chamar https://exemplo.invalid/x")):
+            self.assertEqual(self.rodar("2026-11-20"), 0)
+        self.assertEqual((self.destino / "v1/missoes.json").read_bytes(), antes)
+        avisos = self.ler("v1/index.json")["avisos"]
+        self.assertTrue(any("não atualizadas nesta rodada" in t for t in avisos), avisos)
+        self.assertFalse(any("http" in t.lower() for t in avisos), avisos)
+
     def test_mes_selado_continua_sem_bloco_e_nao_e_consultado(self):
         """`regravar` sai na hora num mês selado — e `em_previa` nem o lista, então não há consulta nenhuma.
 
