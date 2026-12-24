@@ -251,7 +251,8 @@ mesmo significado.
 - `elegiveis` e `elegiveis_rota_cliente` (novos): quantos pares elegíveis a missão tem, no total e **por rota do
   CLIENTE** (o cadastro da base de clientes) — um par elegível sem venda nenhuma não tem chave de meta, logo não
   teria rota da meta. **Não é denominador de nada:** a meta do pilar é 10 por rota, fixa, e vem da configuração de
-  quem consome. Por isso o campo traz a rota no nome.
+  quem consome. Por isso o campo traz a rota no nome. Desde 24/12/2026, o elegível fora do cadastro ativo que comprou
+  entra aqui e em `rotas` pela rota da chave da meta; sem compra, fica de fora.
 - `acima_dos_elegiveis` (novo, opcional — só aparece quando acontece): as duas rotas podem divergir, então uma rota
   pode receber mais realizações do que tem elegíveis próprios. O bloco nomeia **as duas rotas**: a que recebeu
   (`rota`, pela meta) e a de origem (`origens[].rota_cliente`, pelo cliente). Não é erro e nada é recalculado. O

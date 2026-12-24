@@ -140,6 +140,17 @@ class TestCruzamento(unittest.TestCase):
         self.assertEqual(len(avisos), 1)
         self.assertIn(gm.CLIENTE_FORA, avisos[0])
 
+    def test_elegivel_fora_do_cadastro_que_comprou_conta_na_rota_da_meta(self):
+        """Decisão da Karen em 24/12/2026: a compra existe no SAC e o par está na base, então conta, como no portal."""
+        rotas = {k: v for k, v in ROTAS.items() if k not in (9002, 9004)}
+        cob = {(9001, "P1"): ("R1", False), (9002, "P1"): ("R1", False), (9004, "P2"): ("R8", True)}
+        missoes, avisos, acima = gm.cruzar(base(), cob, rotas)
+        alfa, beta = (por_nome(missoes)[n] for n in ("Missão Alfa", "Missão Beta"))
+        self.assertEqual((alfa["rotas"], alfa["elegiveis_rota_cliente"]), ({"R1": 2}, {"R1": 2}))
+        self.assertEqual((beta["rotas"], beta["rotas_online"]), ({"R2": 0, "R8": 0}, {"R8": 1}))
+        self.assertEqual((avisos, acima), ([], []))
+        self.assertEqual(gm.conferir_invariante(missoes, base(), cob), [])      # antes acusava a diferença
+
     def test_base_vazia_nao_gera_missao_nenhuma(self):
         self.assertEqual(gm.cruzar(base(CABECALHO), {}, ROTAS)[0], [])
 

@@ -165,9 +165,9 @@ class TestCruzamento(unittest.TestCase):
         self.assertIn("R7", avisos[0])
         self.assertIn("R2", avisos[0])      # o alerta nomeia as DUAS rotas, como na cobertura por produto
 
-    def test_cliente_fora_do_cadastro_e_ignorado_com_aviso(self):
+    def test_cliente_fora_do_cadastro_e_sem_pedido_e_ignorado_com_aviso(self):
         rotas = {k: v for k, v in ROTAS.items() if k != 9003}
-        missoes, avisos, _ = self.cruzar(rotas=rotas)
+        missoes, avisos, _ = self.cruzar(cob_origem={}, rotas=rotas)
         digital = por_nome(missoes)["Missão Digital"]
         self.assertEqual(digital["elegiveis_rota_cliente"], {"R1": 1})
         self.assertEqual(len(avisos), 1)
