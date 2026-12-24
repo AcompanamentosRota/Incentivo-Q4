@@ -205,6 +205,32 @@ class TestConsulta(unittest.TestCase):
         self.assertIn("202611", filtro)
         self.assertIn("P1", filtro)
 
+    def test_muitos_produtos_saem_em_lotes_com_o_mesmo_resultado(self):
+        """22/12/2026: 92 produtos numa chamada só passaram do limite de registros do Datasphere (HTTP 400)."""
+        n = 2 * fontes.PRODUTOS_POR_LOTE + 1
+        produtos = [f"P{i:03d}" for i in range(n)]
+        linhas = [_linha("R1", str(9000 + i), p, real=i % 2, online=1 - i % 2) for i, p in enumerate(produtos)]
+        cons = self.cons(linhas)
+        cob = fontes.carregar_cobertura_missoes(cons, "202611", produtos + produtos[:1])   # repetido não consulta 2x
+        self.assertEqual(cob, {(9000 + i, p): ("R1", i % 2 == 0) for i, p in enumerate(produtos)})
+        self.assertEqual(len(cons.chamadas), 3)
+        por_chamada = [[p for p in produtos if f"'{p}'" in filtro] for _, _, filtro in cons.chamadas]
+        self.assertTrue(all(len(ps) <= fontes.PRODUTOS_POR_LOTE for ps in por_chamada))
+        self.assertEqual(sorted(p for ps in por_chamada for p in ps), produtos)     # cada produto em um lote só
+
+    def test_um_lote_que_falha_derruba_a_consulta_inteira(self):
+        """Meio número é número errado: quem chama mantém o missoes.json anterior."""
+        cons = self.cons([_linha("R1", "9001", "P000", real=1)])
+        original = cons.linhas
+
+        def linhas(objeto, select, filtro=None, *a, **k):
+            if f"'P{fontes.PRODUTOS_POR_LOTE:03d}'" in filtro:      # 1º produto do 2º lote
+                raise RuntimeError("HTTP 400")
+            return original(objeto, select, filtro, *a, **k)
+        cons.linhas = linhas
+        with self.assertRaises(RuntimeError):
+            fontes.carregar_cobertura_missoes(cons, "202611", [f"P{i:03d}" for i in range(fontes.PRODUTOS_POR_LOTE + 1)])
+
     def test_sem_a_coluna_do_produto_devolve_none(self):
         cons = self.cons([{CM.META_ROTA: "R1", CM.CLIENTE: "9001", CM.COB_REAL: 1}])
         with self.assertLogs("gerador.fontes", "WARNING"):

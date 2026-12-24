@@ -633,6 +633,12 @@ def _cobertura(meta: dict | None, cob: dict | None, hoje: dict | None, rotas: se
 
 
 # ------------------------------------------------------------------ Missões Guiadas
+# O Datasphere recusa (HTTP 400) a consulta que passa de 1.000.000 de registros (MaxResultRecords, contado em células:
+# linhas x colunas). Em 22/12/2026 os 92 produtos da base de dezembro passaram do limite numa chamada só (1.000.144; em
+# 24/12, 1.051.820) e as Missões pararam de atualizar. Em lotes de 20 produtos são 5 chamadas, cada uma bem abaixo.
+PRODUTOS_POR_LOTE = 20
+
+
 def carregar_cobertura_missoes(cons: Consulta, anomes: str, produtos: list[str],
                                rota: str | None = None) -> dict[tuple[int, str], tuple[str, bool]] | None:
     """Cobertura por cliente x CÓDIGO DE PRODUTO no mês, para o cruzamento das Missões Guiadas.
@@ -644,18 +650,24 @@ def carregar_cobertura_missoes(cons: Consulta, anomes: str, produtos: list[str],
 
     `produtos`: os códigos da base de elegíveis do mês — a consulta é restrita a eles (43 códigos e ~26,7 mil
     linhas em nov/26). Só as colunas necessárias no $select: o modelo tem dado pessoal.
+    A consulta sai em lotes de PRODUTOS_POR_LOTE, em paralelo. O lote não muda a conta: cada par tem um produto só,
+    logo cai em um lote só. Um lote que falhe derruba a consulta inteira (nunca meio número).
     None quando a coluna do código do produto não existe no modelo (a API segue sem as missões).
     """
+    produtos = list(dict.fromkeys(produtos))
     if not produtos:
         return {}
     if faltam := _sem_colunas(cons, [CM.PRODUTO, CM.COB_REAL]):
         log.warning("%s não existe no $metadata: Missões Guiadas pelo cruzamento indisponíveis.", ", ".join(faltam))
         return None
     sel = _colunas(cons, M.OBJ_META, [CM.META_ROTA, CM.CLIENTE, CM.PRODUTO, CM.COB_REAL], [CM.COB_ONLINE])
-    filtro = e(eq(CM.META_ANOMES, anomes), ou(CM.PRODUTO, produtos), M.FILTRO_PEDIDOS_ONLINE,
-               eq(CM.META_ROTA, rota) if rota else None)
+    partes = {}
+    for i in range(0, len(produtos), PRODUTOS_POR_LOTE):
+        filtro = e(eq(CM.META_ANOMES, anomes), ou(CM.PRODUTO, produtos[i:i + PRODUTOS_POR_LOTE]),
+                   M.FILTRO_PEDIDOS_ONLINE, eq(CM.META_ROTA, rota) if rota else None)
+        partes[f"lote {i // PRODUTOS_POR_LOTE + 1}"] = (M.OBJ_META, sel, filtro)
     cob: dict[tuple[int, str], tuple[str, bool]] = {}
-    for l in cons.linhas(M.OBJ_META, sel, filtro):
+    for l in (l for ls in cons.em_paralelo(partes).values() for l in ls):
         r, pv, prod = _rota(l.get(CM.META_ROTA)), inteiro(l.get(CM.CLIENTE)), limpar(l.get(CM.PRODUTO))
         if not r or pv is None or not prod:
             continue
@@ -663,7 +675,8 @@ def carregar_cobertura_missoes(cons: Consulta, anomes: str, produtos: list[str],
             cob[(pv, prod)] = (r, False)
         elif CM.COB_ONLINE in sel and numero(l.get(CM.COB_ONLINE)) > 0:
             cob.setdefault((pv, prod), (r, True))   # o realizado tem precedência: nunca conta duas vezes
-    log.info("Cobertura das missões: %d pares (cliente x produto) em %d produtos", len(cob), len(produtos))
+    log.info("Cobertura das missões: %d pares (cliente x produto) em %d produtos (%d lote(s))",
+             len(cob), len(produtos), len(partes))
     return cob
 
 
