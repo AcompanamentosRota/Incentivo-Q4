@@ -657,7 +657,7 @@ test('mínimo 20 no padrão (24/11/2026): outubro sai igual à fixture, e é o 1
     assert.deepEqual([l[1], l[7], l[8]], ['RT', true, true], `${l[0]}: só Consultor com volume passa a ser elegível`);
     assert.ok(l[4] >= 17 && l[4] < 20, `${l[0]}: ${l[4]} pontos fora da faixa 17-19`);
   }
-  // nenhum SV muda: o mínimo do SV continua 60
+  // nenhum SV muda: só o mínimo do Consultor foi trocado
   assert.equal(com17.filter((l) => l[1] === 'SV').length, esperado.filter((l) => l[1] === 'SV').length);
 });
 
@@ -888,7 +888,7 @@ test('coringas de novembro: acumulado do SV = outubro fechado (Missões validada
   // outubro: 4 pilares de volume em 105% (20) + Missões validada em 100% (3) = 23; novembro: 20 (Missões sem fonte)
   assert.deepEqual(sv1.porMes.map((m) => [m.mes, m.pontosPilares]), [[10, 23], [11, 20]]);
   assert.deepEqual([sv1.pontosAcumulados, sv1.acumuladoIncompleto], [43, []]);
-  // 43 < 60: o SV não bate o gatilho de pontos do trimestre, mesmo com o gatilho de volume atingido
+  // 43 < 45: o SV não bate o gatilho de pontos do trimestre, mesmo com o gatilho de volume atingido
   assert.deepEqual([sv1.volume.atingido, sv1.gatilhoPontos.atingido, sv1.elegivel, sv1.posicao, sv1.status], [true, false, false, null, '-']);
 });
 
@@ -987,7 +987,7 @@ test('segmentação: mover rota de Mista para Segmentada muda os pilares dela, a
 test('segmentação: Segmentada Mini e Mod ficam no mesmo ranking (canal Segmentada), com a etiqueta do segmento', () => {
   const { res, d } = calcSeg(null);
   assert.deepEqual(res.ranking['RT|Segmentada'].premiados, ['F21', 'F31']);
-  assert.deepEqual(res.ranking['SV|Segmentada'].elegiveis, 0); // outubro: nenhum SV chega a 60
+  assert.deepEqual(res.ranking['SV|Segmentada'].elegiveis, 0); // outubro: nenhum SV chega a 45
   assert.deepEqual(d.rotas.filter((r) => r.canal === 'Segmentada').map((r) => [r.rota, r.sub]), [['F21', 'Mini'], ['F31', 'Mod']]);
   assert.ok(res.pessoas.every((p) => ['Mista', 'Segmentada'].includes(p.canal))); // o motor só vê o canal
 });
@@ -1382,7 +1382,7 @@ test('mínimo do Consultor: 20 vem do padrão do motor (19 = "-", 20 com status)
 
 test('etapa 41: sem nenhum ajuste (ajustes.json ausente ou ilegível) o mínimo do Consultor é 20, nunca o 17 de antes', async () => {
   assert.equal(A.MotorPadrao.gatilhoPontos.RT, 20, 'o padrão do motor é a regra em vigor (24/11/2026)');
-  assert.equal(M.REGRAS.gatilhoPontos.SV, 60, 'o mínimo do SV não muda');
+  assert.equal(M.REGRAS.gatilhoPontos.SV, 45, 'o mínimo do SV é 45 desde 24/12/2026');
   // 404 (ninguém publicou) e arquivo ilegível (dois objetos seguidos, como em 29/10/2026): em nenhum dos dois o
   // painel pode cair para o 17 de 29/10 a 24/11/2026 em silêncio — era exatamente esse o risco de o 20 morar só
   // no ajustes.json. Sem ajuste de premiadas valem as 40 posições do padrão, então quem bate fica "Bateu!".
@@ -1413,7 +1413,7 @@ test('etapa 41: o ajustes.json publicado no repositório traz o mesmo 20 do padr
   assert.deepEqual(await statusMinimo(JSON.stringify(pub)), await statusMinimo(null));
 });
 
-test('mínimo de pontos: o texto exibido não tem 17, 20, 40 nem 60 fixos (usa R.gatilhoPontos)', () => {
+test('mínimo de pontos: o texto exibido não tem 17, 20, 40, 45 nem 60 fixos (usa R.gatilhoPontos)', () => {
   const fs = require('fs'), path = require('path');
   const tpl = fs.readFileSync(path.join(__dirname, '../src/app.tpl.html'), 'utf8').replace(/<style>[\s\S]*?<\/style>/g, '');
   // datas dd/mm/aaaa saem da varredura: um mínimo de pontos nunca é escrito como data, e o texto da tela cita
@@ -1421,12 +1421,12 @@ test('mínimo de pontos: o texto exibido não tem 17, 20, 40 nem 60 fixos (usa R
   // maxlength de campo de texto também sai: é tamanho de caixa, nunca um mínimo de pontos (como no teste da Administração)
   const semDatas = tpl.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '<data>').replace(/maxlength="\d+"/g, 'maxlength');
   // o 40 entra na varredura com a etapa 34 (gatilho da Band, 02/12/2026): nem ele pode ficar fixo na tela
-  const achados = semDatas.split('\n').filter((l) => /(^|[^\w.,#-])(17|20|40|60)(?![\w%])/.test(l)).map((l) => l.trim());
+  const achados = semDatas.split('\n').filter((l) => /(^|[^\w.,#-])(17|20|40|45|60)(?![\w%])/.test(l)).map((l) => l.trim());
   assert.deepEqual(achados, ['let PAGE = 17;']); // tamanho inicial da página da tabela, não é ponto
   assert.match(tpl, /R\.gatilhoPontos\.RT/);
   assert.match(tpl, /R\.gatilhoPontos\.SV/);
   assert.match(tpl, /R\.gatilhoPontos\.BAND/);
-  // o motor tem um texto com 60 fixo (avisoOutubro) que o painel não mostra; se passar a mostrar, troque por R.gatilhoPontos
+  // o motor tem um texto próprio (avisoOutubro, com o mínimo do SV lido de REGRAS) que o painel não mostra
   assert.doesNotMatch(tpl, /avisoOutubro/);
 });
 
@@ -1867,7 +1867,7 @@ test('consulta Supervisão: uma linha por SV, com o acumulado do trimestre até 
   // % de Refrigerantes do SV: acumulado do trimestre até o mês consultado (em outubro, só outubro)
   assert.deepEqual([celula(t, 'Sv. Nv.1', '% Refrigerantes acumulado'), celula(t, 'Sv. Nv.2', '% Refrigerantes acumulado')], [87.5, 100]);
   assert.deepEqual([celula(t, 'Sv. Nv.1', 'Gatilho de volume'), celula(t, 'Sv. Nv.2', 'Gatilho de volume')], ['não', 'sim']);
-  // nenhum SV chega aos 60 do trimestre em outubro: status "-" e posição só de tela
+  // nenhum SV chega aos 45 do trimestre em outubro: status "-" e posição só de tela
   assert.deepEqual(t.linhas.map((l) => [celula(t, l.codigo, 'Gatilho de pontos'), celula(t, l.codigo, 'Status'),
                                         celula(t, l.codigo, 'Posição'), celula(t, l.codigo, 'Posição oficial')]),
     [['não', '-', 1, 'não'], ['não', '-', 2, 'não']]);
@@ -2279,11 +2279,11 @@ test('admin: o template usa as funções do adaptador e mantém os ids dos botõ
   for (const f of ['estadoMesApi', 'estadoPilaresMes', 'estadoMesesFechados', 'contagensCanal', 'pendenciasCanais', 'estadoMesConfrontos',
                    'resultadoConfrontoAdmin', 'pilaresDoTopico', 'contagemPorTopico', 'etiquetaRota'])
     assert.match(tpl, new RegExp(f + '\\('), f);
-  // o bloco novo da Administração lê os valores de R (nunca 17, 20, 60, 95, 90/100/105, 40, 12, 10, 2 ou 5 fixos no texto)
+  // o bloco novo da Administração lê os valores de R (nunca 17, 20, 45, 60, 95, 90/100/105, 40, 12, 10, 2 ou 5 fixos no texto)
   const ini = tpl.indexOf('let ADM_TOP'), fim = tpl.indexOf('// campo do formulário -> chave do ajuste');
   const bloco = tpl.slice(ini, fim).replace(/\$\{[^}]*\}/g, '').replace(/maxlength="\d+"|(min-)?width:\d+px/g, '');
   assert.ok(ini > 0 && fim > ini);
-  for (const n of ['17', '20', '60', '95', '105', ' 40', ' 12 ']) assert.doesNotMatch(bloco.replace(/04\/11\/2026|28 e 30\/10|29\/10|30\/10|3\.6|dia 12/g, ''), new RegExp('[^0-9]' + n.trim() + '[^0-9/]'), n);
+  for (const n of ['17', '20', '45', '60', '95', '105', ' 40', ' 12 ']) assert.doesNotMatch(bloco.replace(/04\/11\/2026|28 e 30\/10|29\/10|30\/10|3\.6|dia 12/g, ''), new RegExp('[^0-9]' + n.trim() + '[^0-9/]'), n);
 });
 
 // ───────────── Canal das rotas em lista empilhada (etapa 21): busca e Pendências sobre a lista inteira ─────────────
@@ -3793,7 +3793,7 @@ test('etapa 34: o mínimo da Band é um item como os de SV e RT (Administração
   const pad = A.MotorPadrao;
   // item a item: a chave tem rótulo próprio e aparece na lista "Alterações para publicar"
   assert.equal(A.rotuloItem('regras:gatilhoPontos.BAND'), 'Mínimo da Band (pontos no trimestre)');
-  const dif = A.diferencasAjustes(null, normalizarAjustes({ regras: { gatilhoPontos: { SV: 60, RT: pad.gatilhoPontos.RT, BAND: 30 } } }), pad);
+  const dif = A.diferencasAjustes(null, normalizarAjustes({ regras: { gatilhoPontos: { SV: pad.gatilhoPontos.SV, RT: pad.gatilhoPontos.RT, BAND: 30 } } }), pad);
   assert.deepEqual(dif.map((d) => [d.chave, d.textoPublicado, d.textoNovo]),
                    [['regras:gatilhoPontos.BAND', String(pad.gatilhoPontos.BAND), '30']]);
   // ajustes -> itens -> ajustes: o valor da Band sobrevive à ida e à volta

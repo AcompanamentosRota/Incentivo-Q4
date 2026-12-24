@@ -134,7 +134,7 @@ Desde 23/11/2026 ela traz também o **quadro de pontuação da Band** (faixas no
 ## 3. Comandos (todos verificados nesta máquina)
 
 ```bash
-# testes do painel — 262 testes (63 do motor, 199 do adaptador); precisa de Node 18+
+# testes do painel — 263 testes (64 do motor, 199 do adaptador); precisa de Node 18+
 node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 
 # testes do painel Campari Club — 288 testes (85 do motor, 203 do adaptador)
@@ -205,7 +205,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.1, 22/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.2, 24/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -260,9 +260,10 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   origem pode trazer o mesmo par em mais de um bloco, e a chave do gerador inclui a missão, então um par repetido
   em duas missões contaria duas vezes (é o que o teste de formato da base confere).
 - **Gatilho de volume:** % da categoria Refrigerantes ≥ 95% (consultor: mês; SV: acumulado do trimestre).
-  **Gatilho de pontos:** SV 60 acumulados no trimestre; consultor **20** no mês (zera todo mês) — decisão informada
+  **Gatilho de pontos:** SV **45** acumulados no trimestre (decisão informada pela Karen em 24/12/2026; eram 60);
+  consultor **20** no mês (zera todo mês) — decisão informada
   pela Karen em 08/12/2026, **em vigor desde 24/11/2026**, no documento de regras desde a v5.0. O 20 é o **padrão do
-  motor** (`REGRAS.gatilhoPontos: { SV: 60, RT: 20, BAND: 40 }`, desde a etapa 41, 08/12/2026): a regra em vigor não
+  motor** (`REGRAS.gatilhoPontos: { SV: 45, RT: 20, BAND: 40 }`, desde a etapa 41, 08/12/2026): a regra em vigor não
   depende do `ajustes.json`, que pode faltar ou ficar ilegível.
   **O histórico fica registrado porque é ele que explica o status de meses já apurados** (documento de regras v5.0,
   seção 3): o mínimo era **20**, passou a **17** em 29/10/2026 (gerência de planejamento e IM; padrão do motor desde
@@ -273,7 +274,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   novembro/26, **9 rotas** (todas Mista) ficam entre 17 e 19 pontos com % Refri ≥ 95% — aptas pelo 17, fora pelo 20 —
   e já apareciam assim antes da etapa.
   O valor vem de `REGRAS.gatilhoPontos` + ajustes: nunca fixo em lógica ou
-  texto (na tela, `R.gatilhoPontos`; um teste varre o template atrás de 17, 20, 40 e 60 fixos).
+  texto (na tela, `R.gatilhoPontos`; um teste varre o template atrás de 17, 20, 40, 45 e 60 fixos).
 - **Pilar sem fonte num mês FECHADO não zera o mês (04/12/2026, informada pela IM; documento de regras v4.6,
   seções 4 e 8):** o pilar fica "sem dados" (não pontua, não vira zero, não assume 100%), o **mês continua somando os
   pilares de volume que tem** e o teto dele cai, e o **acumulado do trimestre do SV fica provisório**, com o mês
@@ -373,7 +374,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   continuam com volume, **sem pontos, sem status e sem posição**, e a tabela por gerência **não** ganhou coluna de
   pontos. **Só o acumulado do trimestre vale** (os pontos de cada mês continuam aparecendo, porque é assim que se lê
   o acumulado), e o gatilho é de **40 pontos acumulados** sobre os mesmos **5 pilares** da aba, **Missões Guiadas
-  incluída**. O mínimo é configuração — `REGRAS.gatilhoPontos.BAND` (padrão do motor, como o `SV: 60` e o `RT: 20`),
+  incluída**. O mínimo é configuração — `REGRAS.gatilhoPontos.BAND` (padrão do motor, como o `SV: 45` e o `RT: 20`),
   trocável pelo `ajustes.json` → `regras.gatilhoPontos.BAND` e pelo campo **"Mínimo da Band"** da Administração —,
   **nunca escrito na lógica nem na tela**: o teste que varre o template atrás de 17, 20 e 60 fixos passou a varrer o
   **40** também. Quem decide o estado é o motor (**`gatilhoBand`**, função pura, com os textos em `REGRAS.statusBand`);
@@ -388,7 +389,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   ou condição que a decisão não disse. O painel continua mostrando só pontos, gatilho e estado — **nenhum público
   premiado e nenhum valor**. ⚠️ Se há um gatilho **individual** além do da Band ainda não foi dito (pendência 14 do
   documento de regras). Nada mais muda: faixas, pontos de cada mês,
-  tabela por gerência, linha TOTAL, abas Rota, Supervisão, Ranking e Confrontos e os gatilhos de SV (60) e
+  tabela por gerência, linha TOTAL, abas Rota, Supervisão, Ranking e Confrontos e os gatilhos de SV (45 desde 24/12/2026) e
   Consultor (20, desde 24/11/2026) ficam idênticos.
 - **Missões Guiadas nos Estratégicos (30/11/2026, etapa 31, decisão informada pela IM; documento de regras v4.3,
   seções 1, 4 e 8):** a aba passou a acompanhar o pilar, porque os Estratégicos são medidos nos pilares da SV Mista e
@@ -792,7 +793,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 - **Acumulado do SV:** o adaptador lê os meses fechados do trimestre (`index.json` → `fechados`), cada mês é
   calculado com os pilares e os confrontos dele, e o motor recebe todos os meses até o vigente. Mês fechado ausente
   ou com falha: aviso, acumulado "incompleto" (`mesesIncompletos` na entrada do motor) e SV sem posição oficial.
-- O que depende de fechamento de meses: os pontos acumulados do SV (gatilho de 60 no trimestre) somam os
+- O que depende de fechamento de meses: os pontos acumulados do SV (gatilho de 45 no trimestre) somam os
   meses fechados mais o mês corrente. A própria API tem período de fechamento — do 1º dia do mês até o fim
   do 1º dia útil ela mostra o mês anterior, com `mes_referencia.fechamento = true` e `tendencia`,
   `meta_dia` e `online_hoje` nulos. Teste esse período com `--simulado --hoje` (o simulado entra em fechamento
@@ -859,7 +860,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
 1. `git fetch origin` e branch atualizada com a `main`.
 2. `python painel-q4/scripts/build.py` e `python painel-campari/scripts/build.py` rodados, e `git diff --stat` mostra só a
    mudança esperada.
-3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 262 passando; e
+3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 263 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 288 passando.
 4. `cd backend && python -m unittest discover -s tests -t .` — 303 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
