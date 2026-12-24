@@ -1,4 +1,8 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v5.2 (24/12/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v5.3 (24/12/2026)
+
+**v5.3:** **Missões Guiadas contam a compra do cliente elegível que está fora do cadastro ativo** (decisão da Karen em
+24/12/2026; seção 4), na rota da chave da meta, como no portal e no SAC. Sem compra, o par continua ignorado, com
+aviso. Nenhuma outra regra muda.
 
 **v5.2:** **o mínimo de pontos do SV passa de 60 para 45** acumulados no trimestre (decisão informada pela Karen em
 24/12/2026; seções 3, 6, 7 e 8). Vale para os dois canais e para o **trimestre inteiro**, porque o gatilho do SV é um
@@ -439,8 +443,10 @@ contam de novo**.
   172 rotas. Filtro errado aqui daria **zero para todo mundo, em silêncio**, ou um número quase certo: é por isso
   que o valor se confirma contra o número do Back Office, e não pelo nome.
 - **Clientes fora do cadastro da API:** 11 pares da base (8 em "Traga de Volta", 1 em "Aumente a Família", 1 em
-  "Mesa de Fim de Ano" e 1 na Digital) têm cliente que não está no cadastro publicado. São **ignorados com aviso**,
-  como em novembro, e não entram em meta nem em realizado de ninguém.
+  "Mesa de Fim de Ano" e 1 na Digital) tinham, em 08/12/2026, cliente que não está no cadastro publicado. **Desde a
+  v5.3 (24/12/2026, decisão da Karen), quem comprou conta** no realizado da **rota da chave da meta**, porque a compra
+  existe no SAC e o par está na base. Quem não comprou segue **ignorado com aviso**: sem cadastro e sem venda não há
+  rota para ele. A meta não muda (é por rota, e os elegíveis nunca são denominador).
 - Todo o resto é **igual a novembro**: faixas, Online, as duas rotas (realização na rota da chave da meta, elegível
   na rota do cliente), o invariante, a rota que não aparece no arquivo ("sem dados", nunca zero), a base montada à
   mão e publicada por PR antes do dia 1, e a meta e a lista vindas da **configuração** do painel — nunca fixas no

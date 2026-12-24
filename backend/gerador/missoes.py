@@ -96,7 +96,7 @@ SEM_ORIGEM = "valor da origem do pedido em branco"
 MEDIDA_INVALIDA = f"medida fora de {' e '.join(repr(m) for m in MEDIDAS)}"
 REPETIDA = "chave repetida"
 FORA_DO_MES = "missão fora das que contam no mês"
-CLIENTE_FORA = "cliente fora do cadastro da base"
+CLIENTE_FORA = "cliente fora do cadastro da base, sem compra na missão"
 
 
 @dataclass(frozen=True)
@@ -227,7 +227,9 @@ def cruzar(base: Base, cobertura: dict[tuple[int, str], tuple[str, bool]],
     fontes.carregar_cobertura_missoes. Um par aparece UMA vez: ou no realizado (até ontem) ou no online (hoje).
     `cobertura_origem`: o mesmo, com o VALOR DA ORIGEM do pedido no lugar do produto (de
     fontes.carregar_cobertura_origem), para os pares de `Base.origens`. None = a rodada não apura a origem.
-    `rota_do_cliente`: {cliente: rota} do cadastro (Dados.clientes). Cliente fora dele é ignorado, com aviso.
+    `rota_do_cliente`: {cliente: rota} do cadastro ativo (Dados.clientes). Elegível fora dele CONTA quando comprou, na
+    rota da chave da meta, como no portal e no SAC (decisão da Karen em 24/12/2026); sem compra não há rota nenhuma
+    para ele, e o par é ignorado, com aviso.
 
     Devolve (missões, avisos, acima_dos_elegiveis). Cada missão:
       {"nome", "rotas" (realizado por rota da meta), "rotas_online", "elegiveis_rota_cliente",
@@ -252,7 +254,9 @@ def cruzar(base: Base, cobertura: dict[tuple[int, str], tuple[str, bool]],
         for missao, medido, cliente in pares:      # `medido`: código do produto ou valor da origem
             if normalizar(missao) in de_fora:
                 continue
-            rota_cliente = rota_do_cliente.get(cliente)
+            cob = cob_da_fonte.get((cliente, medido))
+            # fora do cadastro ativo: a única rota conhecida é a da venda, que vale também como a do elegível
+            rota_cliente = rota_do_cliente.get(cliente) or (cob[0] if cob else None)
             if not rota_cliente:
                 _conta(ignoradas, CLIENTE_FORA)
                 continue
@@ -261,7 +265,6 @@ def cruzar(base: Base, cobertura: dict[tuple[int, str], tuple[str, bool]],
                 "elegiveis_rota_cliente": {}, "_cruzou": {}})
             _conta(m["elegiveis_rota_cliente"], rota_cliente)
             m["rotas"].setdefault(rota_cliente, 0)      # rota com elegível participa, mesmo sem realização
-            cob = cob_da_fonte.get((cliente, medido))
             if cob is None:
                 continue
             rota_meta, hoje = cob

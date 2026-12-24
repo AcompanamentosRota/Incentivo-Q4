@@ -142,7 +142,7 @@ node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js
 # testes do painel Campari Club — 288 testes (85 do motor, 203 do adaptador)
 node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js
 
-# testes do back-end — 306 testes, sem rede (Datasphere falso e simulado)
+# testes do back-end — 307 testes, sem rede (Datasphere falso e simulado)
 cd backend && python -m unittest discover -s tests -t .
 
 # Real do Total Band da API x Real do SAC (só leitura; relatório em saida/descoberta/)
@@ -207,7 +207,7 @@ Detalhes que o `--help` não deixa óbvios:
 
 ## 5. Regras que não mudam
 
-A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.2, 24/12/2026). Itens marcados ⚠️ lá são
+A fonte de verdade é `painel-q4/docs/Desafio-Q4_Contexto-Regras.md` (v5.3, 24/12/2026). Itens marcados ⚠️ lá são
 interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em resumo:
 
 - **Motor único:** pontos, gatilhos, confrontos, status e ranking são calculados só em `painel-q4/src/motor.js`.
@@ -229,7 +229,8 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
   divergirem, a rota que recebeu pode ficar acima dos elegíveis dela, e isso é **alerta nomeando as duas rotas**
   (`acima_dos_elegiveis`), nunca erro — nada é recalculado, porque a meta é 10 e **os elegíveis não são denominador**
   (é por isso que o campo publicado se chama `elegiveis_rota_cliente`). O invariante que vale sempre, e que o
-  gerador confere: realizado + online somados em **todas** as rotas = pares elegíveis cobertos no mês. A meta e a lista de missões ficam em `CONFIG.missoesConfig`
+  gerador confere: realizado + online somados em **todas** as rotas = pares elegíveis cobertos no mês. **Elegível fora do cadastro ativo que comprou conta** na rota da chave da meta (24/12/2026,
+  decisão da Karen; v5.3); sem compra, é ignorado com aviso. A meta e a lista de missões ficam em `CONFIG.missoesConfig`
   (adaptador), trocáveis pelo `ajustes.json` → `missoes`: **nada fixo na lógica nem na tela**. O pilar continua
   `tipo: 'missao'` e o cálculo é o do motor, como em qualquer pilar. **Dezembro** tem **quatro** missões e meta **18** por rota
   desde 08/12/2026 (etapa 37, seção 7), com a Digital medida pela **origem do pedido**. Mês sem meta configurada, sem
@@ -864,7 +865,7 @@ interpretações a confirmar: sinalize no painel, **não decida sozinho**. Em re
    mudança esperada.
 3. `node --test painel-q4/tests/motor.test.js painel-q4/tests/adapter.test.js` — 263 passando; e
    `node --test painel-campari/tests/motor.test.js painel-campari/tests/adapter.test.js` — 288 passando.
-4. `cd backend && python -m unittest discover -s tests -t .` — 306 passando.
+4. `cd backend && python -m unittest discover -s tests -t .` — 307 passando.
 5. Painel aberto (`servir.py`) sem erro novo no console.
 6. O diff **não** contém `api/v1/` nem `frontend/ajustes.json` (exceção: PR que muda de propósito a chave `campari`,
    e só ela mais o `atualizado_em`).
