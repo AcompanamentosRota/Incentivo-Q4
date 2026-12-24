@@ -1,4 +1,10 @@
-# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v5.1 (22/12/2026)
+# Desafio Q4 2026 — Regras do incentivo (Coca-Cola Bandeirantes) — v5.2 (24/12/2026)
+
+**v5.2:** **o mínimo de pontos do SV passa de 60 para 45** acumulados no trimestre (decisão informada pela Karen em
+24/12/2026; seções 3, 6, 7 e 8). Vale para os dois canais e para o **trimestre inteiro**, porque o gatilho do SV é um
+só, no acumulado. O gatilho de volume (Refrigerantes ≥ 95%) continua obrigatório, e nada mais muda: faixas, pilares,
+confrontos, ordem do ranking, posições premiadas, mínimo do Consultor (20) e mínimo da Band (40). As versões abaixo
+citam o 60 porque era o mínimo de então.
 
 **v5.1:** **rota virtual só na supervisão** (decisão de 22/12/2026; seção 1). A rota sem vendedor alocado,
 atendida só pelo supervisor, **soma no SV, na gerência e na Band** e **não aparece** no acompanhamento do Consultor:
@@ -237,12 +243,12 @@ v3.6: a Rota não recebe o +5.
 
 | Cargo | Gatilho de pontos | Período |
 |---|---|---|
-| SV | 60 pontos | Trimestral (out, nov, dez), **acumulado** |
+| SV | 45 pontos | Trimestral (out, nov, dez), **acumulado** |
 | Consultor (RT) | 20 pontos | **Mensal**; a pontuação zera todo mês |
 | **Band (Estratégicos)** | **40 pontos** | Trimestral (out, nov, dez), **acumulado** |
 
 - **Mínimo do Consultor = 20 pontos no mês** (decisão informada pela Karen em 08/12/2026, em vigor desde
-  **24/11/2026**). O mínimo do SV continua em **60 pontos** acumulados no trimestre.
+  **24/11/2026**).
   **Histórico, porque o mínimo mudou duas vezes dentro do trimestre e é ele que explica o status de cada mês:**
 
   | Período | Mínimo do Consultor | Decisão |
@@ -256,6 +262,11 @@ v3.6: a Rota não recebe o +5.
   (`REGRAS.gatilhoPontos.RT`, 20 desde 08/12/2026), que o `ajustes.json` publicado e o campo **"Mínimo da Rota"** da
   Administração podem sobrepor. Ter o valor no motor é o que impede o painel de cair para outro mínimo em silêncio
   quando o `ajustes.json` falta ou está ilegível.
+- **Mínimo do SV = 45 pontos acumulados no trimestre** (decisão informada pela Karen em 24/12/2026; até então eram
+  **60**, o regulamento original). Vale para o trimestre inteiro e para os dois canais. É o padrão do motor
+  (`REGRAS.gatilhoPontos.SV`), que o `ajustes.json` publicado e o campo **"Mínimo do SV"** da Administração podem
+  sobrepor. A **consulta do fechamento** de outubro e novembro também passa a usar o 45: ela apura com a regra em
+  vigor, sobre o acumulado até o mês consultado.
 - **Mínimo da Band = 40 pontos acumulados no trimestre** (decisão da Karen, informada em 02/12/2026; seção 1).
   É o gatilho dos **Estratégicos**, e vale **só para a Band**: nenhuma gerência tem gatilho, pontos ou posição.
   Conta sobre os **5 pilares** da aba, **Missões Guiadas incluída**. Os pontos de cada mês continuam aparecendo,
@@ -476,13 +487,13 @@ o vencedor e o motivo quando o confronto não vale.
 | SV Mista | 90% | 10 / 30 | — / 0 | 10 / 30 |
 | Rota | Máx. / Méd. / Mín. | 25 · 15 · 10 | — (a Rota não recebe o +5) | 25 · 15 · 10 — gatilho: 20 (mensal) |
 
-**Leitura (interpretação):** os cenários equivalem a todos os 5 pilares em ≥105% (25), 100–105% (15) e 90–100% (10). Os 60 pontos do SV (66,7% do máximo de 90) exigem 100% nos 5 pilares **e** confronto vencido nos 3 meses (45 + 15). O **teto da Rota é 25** pontos no mês, só de pilares, porque o +5 do confronto é só do SV (seção 5). Desde 30/10/2026 os +5 do SV só contam com o mês fechado (seção 5): durante o mês, o SV vê só os pontos dos pilares.
+**Leitura (interpretação):** os cenários equivalem a todos os 5 pilares em ≥105% (25), 100–105% (15) e 90–100% (10). Os **45 pontos** do SV (50% do máximo de 90; 60 até 24/12/2026) equivalem a 100% nos 5 pilares nos 3 meses, **sem depender de confronto vencido**. O **teto da Rota é 25** pontos no mês, só de pilares, porque o +5 do confronto é só do SV (seção 5). Desde 30/10/2026 os +5 do SV só contam com o mês fechado (seção 5): durante o mês, o SV vê só os pontos dos pilares.
 
 ⚠️ A planilha mostra os cenários só para Mistas; assumir a mesma escala para Segmentada.
 
 ## 7. Premiação (HTML oficial)
 
-**Supervisores — ranking do trimestre, mínimo de 60 pontos e gatilho de volume**
+**Supervisores — ranking do trimestre, mínimo de 45 pontos e gatilho de volume**
 
 | Posição | SV Mista | SV Segmentada |
 |---|---|---|
@@ -618,7 +629,7 @@ só para essas duas.
 | Situação | Status |
 |---|---|
 | Gatilho de volume (≥ 95% Refrigerantes) **não** atingido | **"-"** no status (os pontos aparecem, mas não valem) |
-| Volume atingido, mas pontos abaixo do mínimo (SV 60 acumulados; Consultor 20 no mês) | **"-"** |
+| Volume atingido, mas pontos abaixo do mínimo (SV 45 acumulados; Consultor 20 no mês) | **"-"** |
 | Volume e pontos atingidos, mas **fora das posições premiadas** | **"Bateu, mas não está no total"** (engajar o time a subir) |
 | Volume e pontos atingidos e **dentro das posições premiadas** | **"Bateu!"** (até a v3.2, "No total") |
 

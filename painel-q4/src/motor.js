@@ -38,11 +38,13 @@
     // O valor fica aqui, e não só no `ajustes.json`, pelo mesmo motivo do 17 em 05/11/2026 e do BAND no PR #81:
     // a regra em vigor não pode depender de um arquivo que pode faltar ou ficar ilegível. O `ajustes.json`
     // continua podendo sobrepor, item a item, pela validação do adaptador.
+    // Mínimo do SV = 45 acumulados no trimestre desde 24/12/2026 (decisão informada pela Karen; documento de regras
+    // v5.2, seção 3). Até então eram 60. Vale para o trimestre inteiro, porque o gatilho do SV é um só, no acumulado.
     // BAND: Estratégicos, no ACUMULADO do trimestre (decisão da Karen, 02/12/2026; documento de regras v4.9,
     // seções 1 e 8). Os Estratégicos passaram a ter pontos, gatilho e premiação, e quem pontua é SÓ a Band: as
     // gerências continuam só com volume. Os pontos de cada mês seguem aparecendo, mas quem decide é a soma do
     // trimestre, sobre os mesmos 5 pilares da aba (com Missões Guiadas).
-    gatilhoPontos: { SV: 60, RT: 20, BAND: 40 },
+    gatilhoPontos: { SV: 45, RT: 20, BAND: 40 },
     bonusConfronto: 5,
     premiadas: { SV: { Mista: 12, Segmentada: 2 }, RT: { Mista: 40, Segmentada: 10 } },
     cargos: ['SV', 'RT'],
@@ -482,7 +484,7 @@
       semVinculoSupervisor: pessoas.filter((p) => p.cargo === 'RT' && p.id_supervisor == null).length,
       notasPendentes: REGRAS.notasPendentes,
       avisoOutubro: e.mesRef === 10
-        ? 'Em outubro o teto do mês é 30 pontos e o gatilho do SV é 60 acumulados: nenhum SV atinge o gatilho de pontos neste mês.'
+        ? `Em outubro o teto do mês é 30 pontos e o gatilho do SV é ${REGRAS.gatilhoPontos.SV} acumulados: nenhum SV atinge o gatilho de pontos neste mês.`
         : null,
     };
   }

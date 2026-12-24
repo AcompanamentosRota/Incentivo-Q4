@@ -257,23 +257,34 @@ test('bônus só do SV (03/11/2026): o ranking dos Consultores usa só os pilare
   assert.deepEqual(res.ranking['RT|Mista'].premiados, ['RB', 'RA']);
 });
 
-test('SV: gatilho de 60 é acumulado; em outubro (teto 30) nenhum SV atinge', () => {
+test('SV: gatilho de 45 é acumulado; em outubro (teto 30) nenhum SV atinge', () => {
   const e = base10([pessoa('SV1', 'SV', 'Mista')], med('SV1', 10, CFG_OUT, 'Mista', 120));
   const res = calcular(e);
   const sv = res.pessoas[0];
   assert.equal(sv.pontosMes, 5 * 4 + 3); // 4 pilares a 5 + missão validada 3 = 23
   assert.equal(sv.status, '-');
-  assert.ok(res.avisoOutubro);
+  assert.match(res.avisoOutubro, new RegExp(`gatilho do SV é ${M.REGRAS.gatilhoPontos.SV} acumulados`));
 });
 
-test('SV: acumulado de out+nov (48) ainda não atinge o gatilho de 60', () => {
+test('SV: acumulado de out+nov (48) já atinge o gatilho de 45 (24/12/2026; com os 60 de antes, não atingia)', () => {
   const pessoas = [pessoa('SV1', 'SV', 'Mista')];
   const medidas = [...med('SV1', 10, CFG_OUT, 'Mista', 120), ...med('SV1', 11, CFG_NOV, 'Mista', 120), { id: 'SV1', mes: 11, pilar: 'Missões Guiadas', meta: 100, real: 120 }];
   const sv = calcular({ mesRef: 11, pessoas, pilaresConfig: [...CFG_OUT, ...CFG_NOV], medidas, confrontos: [] }).pessoas[0];
   assert.equal(sv.pontosAcumulados, 23 + 25);
-  assert.equal(sv.gatilhoPontos.atingido, false); // 48 < 60
+  assert.deepEqual([sv.gatilhoPontos.minimo, sv.gatilhoPontos.atingido], [45, true]); // 48 >= 45
   const out = calcular({ mesRef: 11, pessoas, pilaresConfig: [...CFG_OUT, ...CFG_NOV], medidas, confrontos: [] }).pessoas[0];
   assert.equal(out.pontosAcumuladosExibidos, 48);
+});
+
+test('SV: 45 pontos acumulados batem o gatilho e 44 não (limite exato, mínimo do padrão do motor)', () => {
+  // três meses a 100% nos 5 pilares = 3 × 15 = 45; na SV2 um pilar de dezembro cai para 95% (3 -> 2 pontos) = 44
+  const e = { mesRef: 12, pessoas: [pessoa('SV1', 'SV', 'Mista'), pessoa('SV2', 'SV', 'Mista')], pilaresConfig: CFG_TRI, confrontos: [],
+    medidas: ['SV1', 'SV2'].flatMap((id) => [10, 11, 12].flatMap((mes) => med(id, mes, CFG_TRI, 'Mista', 100))) };
+  e.medidas.find((m) => m.id === 'SV2' && m.mes === 12 && m.pilar === 'P1').real = vol(95);
+  const res = calcular(e);
+  assert.deepEqual(res.pessoas.map((p) => [p.id, p.pontosAcumulados, p.volume.atingido, p.gatilhoPontos.atingido, p.posicao, p.status]),
+    [['SV1', 45, true, true, 1, 'Bateu!'], ['SV2', 44, true, false, null, '-']]);
+  assert.deepEqual(conferir(res, e), []);
 });
 
 test('SV: mês do trimestre sem dado não soma nada, marca o acumulado como incompleto e tira a posição oficial', () => {
@@ -417,7 +428,7 @@ test('confronto: vale a ordem de registro, não a ordem da lista', () => {
 
 // ── 9. ranking e status ──────────────────────────────────
 test('ranking Segmentada SV: 2 premiados; 3º "Bateu, mas não está no total"; desempate por Refri', () => {
-  // out: SV Segmentada com 100% = 15 (< 60), então simulamos em dezembro com 3 meses de 100%+
+  // out: SV Segmentada com 100% = 15 (< 45), então simulamos em dezembro com 3 meses de 100%+
   const CFGS = [10, 11, 12].map((mes) => ({ mes, canal: 'Segmentada', pilares: [
     { nome: 'P1', tipo: 'volume' }, { nome: 'P2', tipo: 'volume' }, { nome: 'P3', tipo: 'volume' }, { nome: 'P4', tipo: 'volume' }, { nome: 'P5', tipo: 'volume' }] }));
   const ids = ['X', 'Y', 'Z'];
@@ -512,6 +523,14 @@ function cenarioStatus() {
   }
   return { mesRef: 12, pessoas, pilaresConfig: CFG_TRI, medidas, confrontos: [] };
 }
+// O cenário e a fixture são de quando o mínimo do SV era 60: o "P" (100% nos três meses) soma 45, abaixo dos 60 de
+// então e exatamente no mínimo de hoje (24/12/2026). O 60 fica fixado aqui para o cenário continuar testando
+// "volume ok, pontos abaixo do mínimo" e a regressão ser a mesma; o limite de 45 tem teste próprio.
+const comMinimoSV = (valor, fn) => {
+  const guardado = M.REGRAS.gatilhoPontos.SV;
+  M.REGRAS.gatilhoPontos.SV = valor;
+  try { return fn(); } finally { M.REGRAS.gatilhoPontos.SV = guardado; }
+};
 const resumoStatus = (res) => ({
   pessoas: res.pessoas.map((p) => [p.id, p.cargo, p.canal, p.pontosMes, p.pontosAcumulados ?? null, p.volume.pctTexto,
     p.volume.atingido, p.gatilhoPontos.atingido, p.elegivel, p.posicao, p.premiada, p.status]),
@@ -522,7 +541,7 @@ test('status: "-" sem volume, "-" sem pontos, "Bateu, mas não está no total" f
   assert.deepEqual(M.REGRAS.status,
     { nenhum: '-', fora: 'Bateu, mas não está no total', dentro: 'Bateu!', incompleto: 'Incompleto' });
   assert.deepEqual(M.REGRAS.premiadas, PREMIADAS);
-  const e = cenarioStatus(), res = calcular(e);
+  const e = cenarioStatus(), res = comMinimoSV(60, () => calcular(e));
   const g = (id) => res.pessoas.find((p) => p.id === id);
   const ver = (id) => [id, g(id).volume.atingido, g(id).gatilhoPontos.atingido, g(id).posicao, g(id).premiada, g(id).status];
   for (const cargo of ['SV', 'RT']) for (const canal of ['Mista', 'Segmentada']) {
@@ -544,7 +563,7 @@ test('status: "-" sem volume, "-" sem pontos, "Bateu, mas não está no total" f
 test('regressão (31/10/2026): pontos, posições e quem está em cada status iguais aos de antes da troca; só o texto mudou', () => {
   const antes = require('./fixtures/regressao-status-bateu.json').resultado; // motor v3.2, antes da troca
   const troca = (s) => (s === 'No total' ? 'Bateu!' : s);                   // o único texto que mudou
-  assert.deepEqual(resumoStatus(calcular(cenarioStatus())), {
+  assert.deepEqual(resumoStatus(comMinimoSV(60, () => calcular(cenarioStatus()))), {
     pessoas: antes.pessoas.map((l) => l.slice(0, -1).concat(troca(l[l.length - 1]))),
     ranking: antes.ranking,
   });
@@ -768,7 +787,7 @@ test('36: mês com um pilar sem fonte não zera o mês — o teto cai e o acumul
 });
 
 test('36: SV que JÁ bate o gatilho de pontos com um mês provisório mantém a posição oficial e o "Bateu!"', () => {
-  // três meses a 110%: 23 + 25 + 25 = 73, acima do gatilho de 60. Novembro perde a fonte das Missões: 73 - 5 = 68,
+  // três meses a 110%: 23 + 25 + 25 = 73, acima do gatilho de 45. Novembro perde a fonte das Missões: 73 - 5 = 68,
   // ainda acima. O que falta só pode SOMAR, então ele bateu e nada pendente desfaz isso.
   const e = cenarioPilarInc(110, [11, 12], 12);
   const sem = calcular(e).pessoas.find((p) => p.id === 'SV1');
@@ -783,7 +802,7 @@ test('36: SV que JÁ bate o gatilho de pontos com um mês provisório mantém a 
 });
 
 test('36: SV abaixo do gatilho com um mês provisório fica "Incompleto", nunca "-"', () => {
-  const e = cenarioPilarInc(110);                      // 23 + 20 = 43, abaixo dos 60
+  const e = cenarioPilarInc(110);                      // 23 + 20 = 43, abaixo dos 45
   const sem = calcular(e).pessoas.find((p) => p.id === 'SV1');
   assert.deepEqual([sem.volume.atingido, sem.gatilhoPontos.atingido, sem.status], [true, false, '-']);
   const res = calcular({ ...e, mesesPilarIncompleto: PILAR_INC_NOV });
@@ -884,7 +903,7 @@ test('gatilho da Band: trocar o mínimo pela configuração muda o estado sem me
 });
 
 test('gatilho da Band: SV e Consultor não mudam, e a Band não vira cargo do ranking', () => {
-  assert.equal(M.REGRAS.gatilhoPontos.SV, 60);
+  assert.equal(M.REGRAS.gatilhoPontos.SV, 45);                  // 45 desde 24/12/2026 (eram 60)
   assert.equal(M.REGRAS.gatilhoPontos.RT, 20);                  // 20 desde 24/11/2026: o gatilho da Band não o mexe
   assert.deepEqual(M.REGRAS.cargos, ['SV', 'RT']);              // gerência e Band ficam fora do ranking de pessoas
   assert.ok(!M.REGRAS.premiadas.BAND);                          // sem posições premiadas: não há ranking da Band
